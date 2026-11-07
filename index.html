@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>buhat · Systems for small businesses</title>
-<meta name="description" content="buhat builds simple, ready-to-use systems for small business owners. First up: buhat Café — POS, shifts, inventory, payroll and reports in one app.">
+<meta name="description" content="buhat builds simple, ready-to-use systems for small business owners. Start free with buhat Café: POS, shifts, inventory, payroll and reports in one app. Also Muni, a calm budget and loans app.">
 <meta property="og:title" content="buhat · Systems for small businesses">
-<meta property="og:description" content="POS, shifts, inventory, payroll and reports for your café. Join the waitlist on WhatsApp.">
+<meta property="og:description" content="POS, shifts, inventory, payroll and reports for your café. Create a free account in two minutes.">
 <meta property="og:image" content="https://buhat.co/dashboard.webp">
 <meta name="theme-color" content="#121314">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -83,7 +83,7 @@ section{padding:96px 0}
 .tag.live{background:rgba(37,211,102,.14);color:#6ee59b}
 .tag.soon{background:rgba(184,149,91,.14);color:var(--brass-hi)}
 
-/* waitlist */
+/* (legacy form styles) */
 .wl{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
 .wl form{background:var(--card);border:1px solid var(--smoke);border-radius:18px;padding:26px}
 .wl label{display:block;margin-bottom:14px}
@@ -95,6 +95,56 @@ section{padding:96px 0}
 .wl .direct{margin-top:20px;color:var(--muted)}
 .wl .direct a{color:var(--brass);font-weight:600}
 
+
+/* pro demo */
+.muted-note{color:var(--muted);align-self:center;font-size:15px}
+.demo{background:var(--card);border:1px solid var(--smoke);border-radius:20px;overflow:hidden}
+.demo-tabs{display:flex;gap:6px;padding:12px;border-bottom:1px solid var(--smoke);overflow-x:auto;scrollbar-width:none}
+.demo-tabs::-webkit-scrollbar{display:none}
+.demo-tabs button{flex:none;background:transparent;border:1px solid transparent;color:var(--muted);font:500 15px var(--ui);padding:10px 16px;border-radius:999px;cursor:pointer;min-height:44px}
+.demo-tabs button[aria-selected=true]{background:rgba(184,149,91,.16);border-color:var(--brass);color:var(--ivory)}
+.demo-stage{position:relative;min-height:380px}
+.dv{display:none;grid-template-columns:1fr 1fr;gap:36px;align-items:center;padding:36px}
+.dv.on{display:grid;animation:fadein .5s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.dv-copy h3{font-size:clamp(24px,3vw,32px);margin:12px 0 10px;line-height:1.15}
+.dv-copy p{color:var(--muted);margin:0}
+.mock{background:var(--onyx);border:1px solid var(--smoke);border-radius:16px;padding:14px;box-shadow:0 24px 60px rgba(0,0,0,.45);font-size:14.5px;max-width:420px;width:100%;justify-self:center}
+.cam-view{position:relative;aspect-ratio:16/10;border-radius:10px;background:linear-gradient(160deg,#2a2b2e,#171819);overflow:hidden}
+.cam-view .person{position:absolute;left:50%;bottom:26%;width:22%;aspect-ratio:1/1.5;transform:translateX(-50%);background:#3d3e42;border-radius:50% 50% 12px 12px/40% 40% 12px 12px;animation:sway 4s ease-in-out infinite}
+.cam-view .person::before{content:"";position:absolute;top:-34%;left:20%;width:60%;aspect-ratio:1;background:#4a4b50;border-radius:50%}
+.cam-view .counter{position:absolute;left:0;right:0;bottom:0;height:28%;background:#34302a;border-top:2px solid var(--brass)}
+@keyframes sway{50%{transform:translateX(-46%)}}
+.rec{position:absolute;left:10px;top:10px;display:flex;gap:7px;align-items:center;background:rgba(0,0,0,.55);padding:4px 9px;border-radius:999px;font:600 12px var(--ui);color:#fff}
+.rec i{width:9px;height:9px;border-radius:50%;background:#ff3b30;animation:blink 1.1s infinite}
+@keyframes blink{50%{opacity:.2}}
+.live-badge{position:absolute;right:10px;bottom:34%;background:var(--brass);color:var(--onyx);font:700 11.5px var(--ui);padding:4px 9px;border-radius:999px}
+.clips{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.clips span{padding:5px 11px;border:1px solid var(--smoke);border-radius:999px;color:var(--muted);font-size:12.5px}.clips .sel{border-color:var(--brass);color:var(--ivory)}
+.gc-h{font-weight:600;margin:2px 4px 10px;color:var(--muted);font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+.gc-r{display:grid;grid-template-columns:1fr auto 26px;gap:10px;align-items:center;padding:11px 8px;border-top:1px solid var(--smoke);opacity:0}
+.dv.on .gc-r{animation:rowin .5s ease forwards}.dv.on .gc-r:nth-child(2){animation-delay:.3s}.dv.on .gc-r:nth-child(3){animation-delay:1s}.dv.on .gc-r:nth-child(4){animation-delay:1.7s}.dv.on .gc-r:nth-child(5){animation-delay:2.6s}
+@keyframes rowin{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.ck{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(37,211,102,.18);color:#6ee59b;font-weight:700;font-size:13px}
+.gc-r.flag{background:rgba(224,86,68,.1)}.gc-r.flag .ck{background:rgba(224,86,68,.22);color:#ff8d7c}
+.al-bar{display:flex;align-items:center;gap:12px;background:var(--brass);color:var(--onyx);padding:14px 16px;border-radius:12px;animation:pulse 1.4s infinite}
+.bell{display:inline-block;transform-origin:50% 0;animation:ring .9s infinite}
+@keyframes ring{0%,100%{transform:rotate(0)}20%{transform:rotate(18deg)}40%{transform:rotate(-16deg)}60%{transform:rotate(10deg)}80%{transform:rotate(-6deg)}}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(184,149,91,.18)}}
+.al-pos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;opacity:.5}.al-pos i{display:block;aspect-ratio:1.5;background:var(--card);border:1px solid var(--smoke);border-radius:10px}
+.xl-h{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 12px;color:var(--muted);font-size:13px}.dlbtn{background:var(--brass);color:var(--onyx);padding:6px 12px;border-radius:8px;animation:pop 2.4s infinite}
+@keyframes pop{0%,80%,100%{transform:none}90%{transform:scale(1.1)}}
+.xl-r{display:grid;grid-template-columns:1.2fr .6fr 1fr;gap:8px;padding:10px 8px;border-top:1px solid var(--smoke)}.xl-r b{text-align:right;color:var(--ivory)}
+.xl-r.head{color:var(--dim);font-size:12.5px;text-transform:uppercase;letter-spacing:.05em}.xl-r.tot{background:rgba(184,149,91,.12);font-weight:700}
+.theme{--a:#B8955B;--c:#232427;--b:#121314;background:var(--b);transition:background .6s,border-color .6s}
+.th-top{height:30px;border-radius:8px;background:var(--a);transition:background .6s}.th-row{display:flex;gap:8px;margin:12px 0}.th-row i{flex:1;height:42px;border-radius:10px;background:var(--c);border:2px solid var(--a);transition:all .6s}
+.th-card{height:70px;border-radius:12px;background:var(--c);transition:background .6s}.th-btn{margin-top:12px;text-align:center;padding:12px;border-radius:10px;background:var(--a);color:#fff;font-weight:700;transition:background .6s;mix-blend-mode:normal}
+.apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.app{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--smoke);border-radius:18px;padding:26px;text-decoration:none;transition:border-color .2s,transform .2s}
+a.app:hover{border-color:var(--brass);transform:translateY(-3px)}
+.app-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.app h3{font-size:26px}.app p{margin:0;color:var(--muted);flex:1}.app-go{color:var(--brass-hi);font-weight:600;font-size:15px}.app.dim{opacity:.8}
+.start h2{font-size:clamp(30px,4vw,44px);line-height:1.12;max-width:20ch}.start p{color:var(--muted);max-width:52ch}.start .direct a{color:var(--brass);font-weight:600}
+@media(max-width:900px){.dv{grid-template-columns:1fr;gap:22px;padding:24px}.apps{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.rec i,.bell,.al-bar,.dlbtn,.cam-view .person{animation:none}.dv.on{animation:none}.dv.on .gc-r{animation:none;opacity:1}}
 footer{padding:40px 0 56px;color:var(--dim);font-size:14px;border-top:1px solid #26272a}
 .foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
 .foot svg{height:32px;width:auto}
@@ -123,9 +173,10 @@ footer{padding:40px 0 56px;color:var(--dim);font-size:14px;border-top:1px solid 
     <a class="logo" href="#top" aria-label="buhat home" id="navLogo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 363 120" width="182" height="60" role="img" aria-label="buhat"><rect x="12" y="12" width="96" height="96" rx="23.0" fill="#121314"/><rect x="13.9" y="13.9" width="92.2" height="92.2" rx="21.1" fill="none" stroke="#3A3B3D" stroke-width="1.2"/><path d="M56.83919999999999 84.62879999999998Q53.327999999999996 84.62879999999998 50.5056 83.15879999999999Q47.6832 81.68879999999999 45.9948 79.14359999999999Q44.3064 76.59839999999998 44.172 73.40639999999999V61.88159999999999Q44.3064 58.6896 46.019999999999996 56.1864Q47.733599999999996 53.6832 50.556 52.2552Q53.3784 50.8272 56.83919999999999 50.8272Q61.3416 50.8272 64.9032 53.0616Q68.4648 55.29599999999999 70.5144 59.117999999999995Q72.564 62.94 72.564 67.77839999999999Q72.564 72.56639999999999 70.5144 76.38Q68.4648 80.19359999999999 64.9032 82.41119999999998Q61.3416 84.62879999999998 56.83919999999999 84.62879999999998ZM38.796 83.95679999999999V35.3712H47.6328V59.47919999999999L46.1376 67.3248L47.5488 75.23759999999999V83.95679999999999ZM55.3272 76.49759999999999Q57.746399999999994 76.49759999999999 59.59439999999999 75.38039999999998Q61.44239999999999 74.26319999999998 62.50079999999999 72.28079999999999Q63.55919999999999 70.29839999999999 63.55919999999999 67.728Q63.55919999999999 65.15759999999999 62.50079999999999 63.17519999999999Q61.44239999999999 61.19279999999999 59.586 60.075599999999994Q57.7296 58.9584 55.3104 58.9584Q52.8912 58.9584 51.018 60.075599999999994Q49.1448 61.19279999999999 48.12 63.16679999999999Q47.0952 65.14079999999998 47.0952 67.728Q47.0952 70.31519999999999 48.1284 72.29759999999999Q49.1616 74.27999999999999 51.034800000000004 75.38879999999999Q52.908 76.49759999999999 55.3272 76.49759999999999Z" fill="#F4F1EA"/><circle cx="82.6" cy="38.9" r="7.2" fill="#B8955B"/><path d="M156.55399999999997 90.76500000000001Q152.165 90.76500000000001 148.637 88.92750000000001Q145.10899999999998 87.09000000000002 142.99849999999998 83.9085Q140.88799999999998 80.727 140.72 76.73700000000001V62.33100000000001Q140.88799999999998 58.34100000000001 143.02999999999997 55.212Q145.172 52.083000000000006 148.7 50.29800000000001Q152.22799999999998 48.51300000000001 156.55399999999997 48.51300000000001Q162.182 48.51300000000001 166.634 51.30600000000001Q171.08599999999998 54.09900000000001 173.64799999999997 58.87650000000001Q176.20999999999998 63.65400000000001 176.20999999999998 69.70200000000001Q176.20999999999998 75.68700000000001 173.64799999999997 80.45400000000001Q171.08599999999998 85.221 166.634 87.99300000000001Q162.182 90.76500000000001 156.55399999999997 90.76500000000001ZM134.0 89.92500000000001V29.193000000000005H145.046V59.32800000000001L143.177 69.135L144.94099999999997 79.02600000000001V89.92500000000001ZM154.664 80.60100000000001Q157.688 80.60100000000001 159.998 79.20450000000001Q162.308 77.808 163.63099999999997 75.33000000000001Q164.95399999999998 72.852 164.95399999999998 69.63900000000001Q164.95399999999998 66.42600000000002 163.63099999999997 63.948000000000015Q162.308 61.47000000000001 159.9875 60.07350000000001Q157.667 58.67700000000001 154.643 58.67700000000001Q151.619 58.67700000000001 149.27749999999997 60.07350000000001Q146.93599999999998 61.47000000000001 145.65499999999997 63.93750000000001Q144.374 66.405 144.374 69.63900000000001Q144.374 72.87300000000002 145.6655 75.35100000000001Q146.957 77.82900000000001 149.2985 79.215Q151.64 80.60100000000001 154.664 80.60100000000001ZM199.87699999999998 90.80700000000002Q194.54692805755394 90.80700000000002 190.37646402877698 88.51800000000001Q186.206 86.22900000000001 183.86449999999996 82.19619809069214Q181.52299999999997 78.16339618138426 181.52299999999997 72.89320175796031V49.35300000000001H192.569V72.62100000000001Q192.569 75.14424000000001 193.42737499999998 76.93422000000001Q194.28574999999998 78.72420000000001 195.94697115384614 79.68360000000001Q197.6081923076923 80.64300000000001 199.89763793103447 80.64300000000001Q203.34199999999998 80.64300000000001 205.253 78.54174Q207.164 76.44048000000001 207.164 72.62100000000001V49.35300000000001H218.20999999999998V72.894Q218.20999999999998 78.22800000000001 215.87899999999996 82.26000000000002Q213.54799999999997 86.29200000000002 209.41719424460427 88.54950000000002Q205.2863884892086 90.80700000000002 199.87699999999998 90.80700000000002ZM253.36399999999998 89.92500000000001V66.67800000000001Q253.36399999999998 63.04500000000001 251.09599999999998 60.76650000000001Q248.82799999999997 58.488000000000014 245.29442857142857 58.488000000000014Q242.88992857142856 58.488000000000014 241.03946428571427 59.51700000000001Q239.189 60.54600000000001 238.1495 62.404500000000006Q237.10999999999999 64.263 237.10999999999999 66.67800000000001L232.80499999999998 64.45200000000001Q232.80499999999998 59.72700000000001 234.83149999999998 56.14650000000001Q236.85799999999998 52.56600000000001 240.44244416243652 50.53950000000001Q244.02688832487308 48.51300000000001 248.62194416243653 48.51300000000001Q253.259 48.51300000000001 256.829 50.51850000000001Q260.399 52.52400000000001 262.4045 56.05200000000001Q264.40999999999997 59.58000000000001 264.40999999999997 64.221V89.92500000000001ZM226.064 89.92500000000001V29.193000000000005H237.10999999999999V89.92500000000001ZM289.4 90.76500000000001Q283.856 90.76500000000001 279.4355 87.99300000000001Q275.015 85.221 272.46349999999995 80.45400000000001Q269.912 75.68700000000001 269.912 69.70200000000001Q269.912 63.65400000000001 272.46349999999995 58.87650000000001Q275.015 54.09900000000001 279.4355 51.30600000000001Q283.856 48.51300000000001 289.4 48.51300000000001Q293.768 48.51300000000001 297.212 50.29800000000001Q300.65599999999995 52.083000000000006 302.7455 55.212Q304.835 58.34100000000001 304.98199999999997 62.33100000000001V76.947Q304.835 80.93700000000001 302.777 84.066Q300.719 87.19500000000001 297.2435 88.98000000000002Q293.768 90.76500000000001 289.4 90.76500000000001ZM291.45799999999997 80.60100000000001Q296.078 80.60100000000001 298.913 77.52450000000002Q301.748 74.44800000000001 301.748 69.63900000000001Q301.748 66.405 300.467 63.93750000000001Q299.186 61.47000000000001 296.876 60.07350000000001Q294.566 58.67700000000001 291.479 58.67700000000001Q288.455 58.67700000000001 286.145 60.07350000000001Q283.835 61.47000000000001 282.50149999999996 63.948000000000015Q281.16799999999995 66.42600000000002 281.16799999999995 69.63900000000001Q281.16799999999995 72.852 282.491 75.33000000000001Q283.81399999999996 77.808 286.1345 79.20450000000001Q288.455 80.60100000000001 291.45799999999997 80.60100000000001ZM301.181 89.92500000000001V79.02600000000001L302.945 69.135L301.181 59.32800000000001V49.35300000000001H312.12199999999996V89.92500000000001ZM326.948 89.92500000000001V32.51100000000001H337.99399999999997V89.92500000000001ZM317.498 59.013000000000005V49.35300000000001H347.444V59.013000000000005Z" fill="#F4F1EA"/></svg></a>
     <nav aria-label="Main">
       <a href="#cafe">Café system</a>
-      <a href="#how">How it works</a>
+      <a href="#pro">Pro</a>
+      <a href="#systems">Our apps</a>
       <a href="https://cafe.buhat.co">Log in</a>
-      <a class="btn btn-brass btn-sm" href="#waitlist">Join the waitlist</a>
+      <a class="btn btn-brass btn-sm" href="https://cafe.buhat.co/#signup">Start free</a>
     </nav>
   </div>
 </header>
@@ -135,10 +186,10 @@ footer{padding:40px 0 56px;color:var(--dim);font-size:14px;border-top:1px solid 
     <div class="wrap">
       <p class="eyebrow">buhat · systems for small businesses</p>
       <h1>Run the shop. <em>Let the system carry the rest.</em></h1>
-      <p class="lede">buhat builds simple, ready-to-use systems for business owners in the Philippines and beyond. Sales, staff, stock and payroll in one place, so you can see how the business is really doing. First up: cafés.</p>
+      <p class="lede">buhat builds simple, ready-to-use systems for business owners in the Philippines and beyond. Sales, staff, stock and payroll in one place, so you can see how the business is really doing. Start free today, and upgrade only when you want more.</p>
       <div class="cta-row">
-        <a class="btn btn-brass" href="#waitlist">Join the waitlist</a>
-        <a class="btn btn-ghost" href="#cafe">See the café system</a>
+        <a class="btn btn-brass" href="https://cafe.buhat.co/#signup">Create your free account</a>
+        <a class="btn btn-ghost" href="#pro">See what Pro adds</a>
       </div>
       <div class="hero-shot">
         <img class="desk" src="dashboard.webp" width="1600" height="1000" alt="buhat Café dashboard showing weekly sales, expenses, average order, gross margin, best-selling drinks and red flags">
@@ -175,56 +226,87 @@ footer{padding:40px 0 56px;color:var(--dim);font-size:14px;border-top:1px solid 
     <div class="wrap">
       <div class="sec-head">
         <p class="eyebrow">Getting started</p>
-        <h2>Up and running in a day.</h2>
+        <h2>Up and running today.</h2>
       </div>
       <div class="steps">
-        <div class="step"><h3>Message us</h3><p>Tell us about your café on WhatsApp. We'll show you the system and answer your questions.</p></div>
-        <div class="step"><h3>We set it up with you</h3><p>Your menu, recipes, staff and PINs go in, and your counter tablet gets linked.</p></div>
-        <div class="step"><h3>Start selling</h3><p>Staff sign in with their PIN. You watch sales, shifts and stock from your phone.</p></div>
+        <div class="step"><h3>Create your account</h3><p>Sign up with your email and your café's name. It's free and takes about two minutes. No card, no waiting.</p></div>
+        <div class="step"><h3>Add your menu and staff</h3><p>Put in your menu, recipes and baristas with their PINs, then link your counter tablet.</p></div>
+        <div class="step"><h3>Start selling</h3><p>Staff sign in with their PIN. You watch sales, shifts and stock from your phone. Upgrade to Pro when you want more.</p></div>
       </div>
+    </div>
+  </section>
+
+  <section id="pro" class="alt">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Free to start · Pro when you grow</p>
+        <h2>See what Pro adds.</h2>
+        <p>The everyday essentials are free. Pro is for owners who want fewer surprises: eyes on the counter, books that match reality, and reports ready for your investors.</p>
+      </div>
+      <div class="demo" id="demo">
+        <div class="demo-tabs" role="tablist" aria-label="Pro features">
+          <button role="tab" aria-selected="true" data-i="0">🎥 Counter camera</button>
+          <button role="tab" aria-selected="false" data-i="1">📲 GCash check</button>
+          <button role="tab" aria-selected="false" data-i="2">🔔 Clock-in alarm</button>
+          <button role="tab" aria-selected="false" data-i="3">📊 Investor report</button>
+          <button role="tab" aria-selected="false" data-i="4">🎨 Your colours</button>
+        </div>
+        <div class="demo-stage">
+          <div class="dv on" data-i="0">
+            <div class="dv-copy"><span class="tag soon">Pro</span><h3>Know the counter is covered.</h3><p>The tablet records video and sound while it's selling. Open your phone any time to watch live, or play back any moment of the shift. Footage stays on the tablet and is kept for as many days as you choose.</p></div>
+            <div class="mock cam"><div class="cam-view"><div class="person"></div><div class="counter"></div><div class="rec"><i></i>REC <b id="camT">00:00:00</b></div><div class="live-badge">LIVE on your phone</div></div>
+              <div class="clips"><span>Today 7:00 AM</span><span class="sel">Now</span><span>Yesterday</span></div></div>
+          </div>
+          <div class="dv" data-i="1">
+            <div class="dv-copy"><span class="tag soon">Pro</span><h3>GCash in the books equals GCash in the wallet.</h3><p>Upload your GCash statement and every line is matched to a sale or expense. What doesn't match is flagged, so a missing payment can't hide.</p></div>
+            <div class="mock gc"><div class="gc-h">GCash statement · matched</div>
+              <div class="gc-r"><span>Iced Latte</span><b>₱135</b><i class="ck">✓</i></div><div class="gc-r"><span>Spanish Latte ×2</span><b>₱310</b><i class="ck">✓</i></div>
+              <div class="gc-r"><span>Mocha</span><b>₱150</b><i class="ck">✓</i></div><div class="gc-r flag"><span>Not in GCash</span><b>₱999</b><i class="ck">!</i></div></div>
+          </div>
+          <div class="dv" data-i="2">
+            <div class="dv-copy"><span class="tag soon">Pro</span><h3>No more forgotten clock-ins.</h3><p>If a barista hasn't clocked in by shift time, the tablet speaks up in your own recorded voice, until they do. It does the same for clock-out.</p></div>
+            <div class="mock alarm"><div class="al-bar"><span class="bell">🔔</span><b>Jay, please clock in</b></div><div class="al-pos"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          </div>
+          <div class="dv" data-i="3">
+            <div class="dv-copy"><span class="tag soon">Pro</span><h3>Reports you can hand to investors.</h3><p>One tap exports an Excel file: every expense, what each partner paid from their own pocket, and how much to return. Close a month and archive it to start your reports fresh.</p></div>
+            <div class="mock xl"><div class="xl-h"><span>expenses-report.xlsx</span><b class="dlbtn">⬇ Excel</b></div>
+              <div class="xl-r head"><span>Partner</span><span>Items</span><span>To return</span></div>
+              <div class="xl-r"><span>Bryan</span><span>12</span><b>₱18,450</b></div><div class="xl-r"><span>Cel</span><span>7</span><b>₱9,200</b></div><div class="xl-r tot"><span>Total</span><span>19</span><b>₱27,650</b></div></div>
+          </div>
+          <div class="dv" data-i="4">
+            <div class="dv-copy"><span class="tag soon">Pro</span><h3>Make it look like your café.</h3><p>Pick your own colours for buttons, menu, cards and status tags, so the app feels like part of your brand.</p></div>
+            <div class="mock theme" id="themeMock"><div class="th-top"></div><div class="th-row"><i></i><i></i><i></i></div><div class="th-card"></div><div class="th-btn">Pay</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="cta-row" style="margin-top:36px"><a class="btn btn-brass" href="https://cafe.buhat.co/#signup">Start free</a><span class="muted-note">No card needed. Upgrade from inside the app whenever you like.</span></div>
     </div>
   </section>
 
   <section id="systems">
-    <div class="wrap next">
-      <div class="sec-head" style="margin-bottom:0">
-        <p class="eyebrow">What's next</p>
-        <h2>More industries, same idea.</h2>
-        <p>buhat is a family of systems for small businesses. Café is the first. Tell us what your business runs on and we'll let you know when it's ready.</p>
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Our apps</p>
+        <h2>More than one app, made for small businesses.</h2>
+        <p>Each buhat app is simple, free to start, and upgrades only if you want more.</p>
       </div>
-      <ul>
-        <li><span>buhat Café</span><span class="tag live">Live</span></li>
-        <li><span>Your industry next?</span><span class="tag soon">Coming soon</span></li>
-      </ul>
+      <div class="apps">
+        <a class="app" href="https://cafe.buhat.co"><div class="app-top"><h3>buhat Café</h3><span class="tag live">Live</span></div><p>POS, shifts, inventory, payroll and books for your café.</p><span class="app-go">Open buhat Café →</span></a>
+        <a class="app" href="https://muni.buhat.co"><div class="app-top"><h3>Muni</h3><span class="tag live">Live</span></div><p>A calm place for your budget, savings goals and loans. Know where your money went, and where it's going.</p><span class="app-go">Open Muni →</span></a>
+        <div class="app dim"><div class="app-top"><h3>Pugad</h3><span class="tag soon">Coming soon</span></div><p>The next buhat app. We'll share more soon.</p><span class="app-go">pugad.buhat.co</span></div>
+      </div>
     </div>
   </section>
 
-  <section id="waitlist" class="alt">
-    <div class="wrap wl">
-      <div class="sec-head">
-        <p class="eyebrow">Waitlist</p>
-        <h2>Join the waitlist.</h2>
-        <p>We're onboarding a few businesses at a time so each one gets set up properly. Leave your details and we'll message you on WhatsApp.</p>
-        <p class="direct">Prefer to message straight away? <a id="waDirect" href="#" target="_blank" rel="noopener">WhatsApp +63 951 751 6681</a></p>
+  <section id="start" class="alt">
+    <div class="wrap start">
+      <div>
+        <p class="eyebrow">Ready when you are</p>
+        <h2>Create your free café account.</h2>
+        <p>Takes about two minutes. Set up your menu, add your staff, and ring up your first sale today.</p>
+        <div class="cta-row" style="margin-top:22px"><a class="btn btn-brass" href="https://cafe.buhat.co/#signup">Create your free account</a><a class="btn btn-ghost" href="https://cafe.buhat.co">I already have an account</a></div>
+        <p class="direct">Questions first? <a id="waDirect" href="#" target="_blank" rel="noopener">Chat with us on WhatsApp +63 951 751 6681</a></p>
       </div>
-      <form id="wlForm" novalidate>
-        <label><span>Your name</span><input id="wlName" autocomplete="name" required></label>
-        <label><span>Business name</span><input id="wlBiz" autocomplete="organization" required></label>
-        <label><span>Type of business</span>
-          <select id="wlType">
-            <option>Café / coffee shop</option>
-            <option>Restaurant / food stall</option>
-            <option>Bakery</option>
-            <option>Retail shop</option>
-            <option>Salon / services</option>
-            <option>Something else</option>
-          </select></label>
-        <label><span>City</span><input id="wlCity" autocomplete="address-level2"></label>
-        <button class="btn btn-brass" type="submit">
-          <svg class="wa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.5 14.4c-.3-.1-1.7-.8-2-.9-.3-.1-.5-.1-.7.1-.2.3-.8.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3.7.3 1.2.5 1.7.6.7.2 1.3.2 1.8.1.6-.1 1.7-.7 1.9-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3zM12 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4c-1-1.6-1.6-3.4-1.6-5.3C2.1 6.5 6.5 2.2 12 2.2c2.6 0 5.1 1 7 2.9 1.9 1.9 2.9 4.3 2.9 7 0 5.4-4.4 9.7-9.9 9.7z"/></svg>
-          Send on WhatsApp</button>
-        <p class="fine">Opens WhatsApp with your details filled in. Nothing is sent until you tap send.</p>
-      </form>
     </div>
   </section>
 </main>
@@ -240,15 +322,23 @@ footer{padding:40px 0 56px;color:var(--dim);font-size:14px;border-top:1px solid 
 const WA = "639517516681";
 document.getElementById("yr").textContent = new Date().getFullYear();
 const waLink = t => "https://wa.me/" + WA + "?text=" + encodeURIComponent(t);
-document.getElementById("waDirect").href = waLink("Hi buhat! I'd like to know more about your systems.");
-document.getElementById("wlForm").addEventListener("submit", e => {
-  e.preventDefault();
-  const v = id => document.getElementById(id).value.trim();
-  const name = v("wlName"), biz = v("wlBiz");
-  if(!name || !biz){ (name ? document.getElementById("wlBiz") : document.getElementById("wlName")).focus(); return; }
-  const msg = `Hi buhat! I'd like to join the waitlist.\n\nName: ${name}\nBusiness: ${biz}\nType: ${v("wlType")}` + (v("wlCity") ? `\nCity: ${v("wlCity")}` : "");
-  window.open(waLink(msg), "_blank", "noopener");
-});
+document.getElementById("waDirect").href = waLink("Hi buhat! I have a question about your systems.");
+/* Pro preview: auto-plays, pauses on touch/hover, respects reduced motion */
+(function(){
+  const tabs=[...document.querySelectorAll(".demo-tabs button")], views=[...document.querySelectorAll(".dv")];
+  const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches; let cur=0, timer=null;
+  function show(i){ cur=i; tabs.forEach((t,j)=>t.setAttribute("aria-selected",String(j===i))); views.forEach((v,j)=>v.classList.toggle("on",j===i));
+    if(i===4) themeCycle(); }
+  function start(){ if(reduce||timer) return; timer=setInterval(()=>show((cur+1)%views.length),6500); }
+  function stop(){ clearInterval(timer); timer=null; }
+  tabs.forEach((t,i)=>t.addEventListener("click",()=>{ stop(); show(i); }));
+  const demo=document.getElementById("demo"); demo.addEventListener("mouseenter",stop); demo.addEventListener("mouseleave",start); demo.addEventListener("touchstart",stop,{passive:true});
+  // timer on the camera mock
+  let sec=7*3600+12*60+4; setInterval(()=>{ sec++; const h=String(Math.floor(sec/3600)%24).padStart(2,"0"),m=String(Math.floor(sec/60)%60).padStart(2,"0"),x=String(sec%60).padStart(2,"0"); const e=document.getElementById("camT"); if(e) e.textContent=h+":"+m+":"+x; },1000);
+  const THEMES=[["#B8955B","#232427","#121314"],["#2f7d6b","#f3efe6","#e4ddd0"],["#c0457a","#fff4f8","#f2d6e2"],["#3a63c7","#eef2fb","#d7e0f5"]]; let ti=0, tt=null;
+  function themeCycle(){ const m=document.getElementById("themeMock"); if(!m||tt) return; const apply=()=>{ const [a,c,b]=THEMES[ti++%THEMES.length]; m.style.setProperty("--a",a); m.style.setProperty("--c",c); m.style.setProperty("--b",b); }; apply(); tt=setInterval(()=>{ if(!document.querySelector('.dv[data-i="4"].on')){ clearInterval(tt); tt=null; return; } apply(); },1500); }
+  themeCycle(); start();
+})();
 </script>
 </body>
 </html>

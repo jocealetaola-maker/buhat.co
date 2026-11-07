@@ -191,8 +191,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--card2)}
     <div class="logo" data-logo></div>
     <div class="apps">
       <p class="side-label">Systems</p>
-      <button class="app-btn on" type="button"><span class="ai">☕</span><span><b>buhat Café</b><small>cafe.buhat.co</small></span></button>
-      <button class="app-btn" type="button" disabled title="Your next system will show up here"><span class="ai">＋</span><span><b>Next system</b><small>Coming later</small></span></button>
+      <div id="sysList"><button class="app-btn on" type="button"><span class="ai">☕</span><span><b>buhat Café</b><small>cafe.buhat.co</small></span></button></div>
     </div>
     <div>
       <p class="side-label">Café system</p>
@@ -260,7 +259,7 @@ function confirmBox(title, text, okLabel, onOk, danger){
 
 /* ------------------------------------------------------------------ state */
 const S = { data:null, tab:"overview", openCafe:null };
-const TABS=[["overview","Overview"],["cafes","Cafés"],["support","Support"],["feedback","Feedback"],["invites","Invite codes"],["billing","Billing"],["plans","Plans & ads"],["log","Activity"]];
+const TABS=[["overview","Overview"],["cafes","Cafés"],["support","Support"],["feedback","Feedback"],["invites","Invite codes"],["billing","Billing"],["plans","Plans & ads"],["apps","Other apps"],["log","Activity"]];
 const PLAN_FEATURES=[
   {key:"shifts",       label:"Shifts & staff roster",                    desc:"Clock in/out log, staff list, My Week"},
   {key:"inventory",    label:"Inventory",                                desc:"Stock levels and ingredients"},
@@ -311,7 +310,7 @@ $("#signOut").onclick=signOut; $("#mSignOut").onclick=signOut;
 
 /* ------------------------------------------------------------------ data */
 async function load(){
-  try{ const [o,pl]=await Promise.all([rpc("admin_overview"), rpc("admin_plans").catch(()=>null)]); S.data=o; S.plans=pl; }
+  try{ const [o,pl,ap]=await Promise.all([rpc("admin_overview"), rpc("admin_plans").catch(()=>null), rpc("admin_apps_get").catch(()=>null)]); S.data=o; S.plans=pl; S.apps=ap; }
   catch(e){
     if(/not a buhat admin/i.test(e.message)) return signOut();
     $("#main").innerHTML=""; $("#main").append(el("div",{class:"card"}, el("h3",{},"Couldn't load"), el("p",{class:"muted"},e.message),
@@ -345,7 +344,17 @@ function statusPill(c){
 }
 
 /* ------------------------------------------------------------------ render */
+function drawSystems(){
+  const box=document.getElementById("sysList"); if(!box) return; box.innerHTML="";
+  const icons={cafe:"☕",muni:"🪙",pugad:"🪺"};
+  const apps=(S.apps&&S.apps.length)?S.apps.filter(a=>a.status!=="hidden"):[{id:"cafe",name:"buhat Café",url:"https://cafe.buhat.co",status:"live"}];
+  apps.forEach(a=>{ const isCafe=a.id==="cafe", on=isCafe?S.tab!=="apps":(S.tab==="apps"&&S.appSel===a.id);
+    box.append(el("button",{type:"button",class:"app-btn"+(on?" on":""),onclick:()=>{ if(isCafe){ if(S.tab==="apps"){ S.tab="overview"; render(); window.scrollTo(0,0);} } else { S.tab="apps"; S.appSel=a.id; render(); window.scrollTo(0,0); } }},
+      el("span",{class:"ai"},icons[a.id]||"▦"), el("span",{}, el("b",{},a.name), el("small",{},(a.url||"").replace(/^https?:\/\//,"")+(a.status==="soon"?" · coming soon":"")))));
+  });
+}
 function render(){
+  drawSystems();
   const overdue=cafes().filter(c=>c.status==="active" && (dueState(c)||{}).d<0).length;
   const tabs=$("#tabs"); tabs.innerHTML="";
   TABS.forEach(([id,label])=>tabs.append(el("button",{type:"button",role:"tab","aria-selected":String(S.tab===id),class:S.tab===id?"on":"",
@@ -354,7 +363,7 @@ function render(){
     id==="support" && S.data.support_unread ? el("span",{class:"count"},S.data.support_unread) : null,
     id==="feedback" && S.data.feedback_new ? el("span",{class:"count"},S.data.feedback_new) : null)));
   const main=$("#main"); main.innerHTML="";
-  ({overview:renderOverview, cafes:renderCafes, support:renderSupport, feedback:renderFeedback, invites:renderInvites, billing:renderBilling, plans:renderPlans, log:renderLog})[S.tab](main);
+  ({overview:renderOverview, cafes:renderCafes, support:renderSupport, feedback:renderFeedback, invites:renderInvites, billing:renderBilling, plans:renderPlans, apps:renderApps, log:renderLog})[S.tab](main);
 }
 function pageTop(main, title, right){
   main.append(el("div",{class:"top"}, el("div",{}, el("div",{class:"crumb"},"buhat Café"), el("h1",{},title)), right||null));
@@ -894,6 +903,86 @@ function renderPlans(main){
   });
   main.append(ac);
 }
+
+/* ---------- Other apps (Muni, Pugad, …) ---------- */
+const APP_STATUS={live:["Live","p-good"],soon:["Coming soon","p-dim"],hidden:["Hidden","p-dim"]};
+async function saveApps(list, msg){ const r=await act("admin_apps_save",{p:list},msg||"Saved"); return r; }
+function renderApps(main){
+  pageTop(main,"Other apps");
+  const apps=S.apps;
+  if(!apps){ main.append(el("div",{class:"card"},el("p",{class:"muted"},"Run migration 28 to switch on the apps list."))); return; }
+  main.append(el("p",{class:"muted",style:"margin:-6px 0 14px;font-size:14px"},"Every buhat system in one place. What you set here shows on the website. Choose which features are Free and which need Pro for each app. buhat Café's own Free/Pro switches are under Plans & ads."));
+  apps.forEach((a,i)=>{
+    const [lbl,cls]=APP_STATUS[a.status]||APP_STATUS.hidden;
+    const card=el("div",{class:"card"});
+    card.append(el("div",{style:"display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"},
+      el("div",{}, el("h3",{style:"margin:0"},a.name), el("small",{class:"muted"}, a.url||"no link yet")),
+      el("div",{class:"row-act"}, el("span",{class:"pill "+cls},lbl), el("button",{class:"btn btn-sm",onclick:()=>appModal(a,i)},"Edit"))));
+    if(a.tagline) card.append(el("p",{class:"muted",style:"margin:8px 0 0;font-size:14px"},a.tagline));
+    if(a.id!=="cafe"){
+      const feats=[...(a.features||[])];
+      card.append(el("h4",{style:"margin:16px 0 4px"},"What's Free and what's Pro"));
+      if(!feats.length) card.append(el("div",{class:"empty"},"No features listed yet. Add the things you want to charge for."));
+      feats.forEach((f,fi)=>{
+        const seg=el("div",{class:"seg",role:"group","aria-label":f.label});
+        const draw=()=>{ seg.innerHTML=""; [["free","Free"],["pro","Pro only"]].forEach(([v,l])=>seg.append(el("button",{type:"button",class:f.plan===v?"on":"","aria-pressed":String(f.plan===v),onclick:()=>{ f.plan=v; draw(); }},l))); };
+        draw();
+        card.append(el("div",{class:"feat-row"}, el("div",{}, el("b",{},f.label), el("small",{},f.desc||"")), el("div",{class:"row-act"}, seg,
+          el("button",{class:"btn btn-sm btn-danger",title:"Remove",onclick:()=>{ feats.splice(fi,1); apps[i].features=feats; render(); }},"✕"))));
+      });
+      card.append(el("div",{class:"row-act",style:"margin-top:12px"},
+        el("button",{class:"btn btn-sm",onclick:()=>featModal(a,i)},"＋ Add feature"),
+        el("button",{class:"btn btn-brass btn-sm",onclick:()=>{ apps[i].features=feats; saveApps(apps,`${a.name} plans saved`); }},"Save features")));
+      card.append(appPeople(a));
+    }
+    main.append(card);
+  });
+  main.append(el("div",{class:"row-act",style:"margin-top:6px"}, el("button",{class:"btn",onclick:()=>appModal(null,apps.length)},"＋ Add another app")));
+}
+function featModal(a,i){
+  const k=el("input",{class:"in",placeholder:"short_key (letters, no spaces)"}), l=el("input",{class:"in",placeholder:"Name shown to users"}), d=el("input",{class:"in",placeholder:"One-line description"});
+  const pl=el("select",{class:"in"},el("option",{value:"free"},"Free"),el("option",{value:"pro"},"Pro only"));
+  openModal("Add a feature",el("div",{},el("label",{class:"f"},el("span",{},"Key"),k),el("label",{class:"f"},el("span",{},"Name"),l),el("label",{class:"f"},el("span",{},"Description"),d),el("label",{class:"f"},el("span",{},"Plan"),pl)),close=>[
+    el("button",{class:"btn",onclick:close},"Cancel"),
+    el("button",{class:"btn btn-brass",onclick:async()=>{ const key=k.value.trim().toLowerCase().replace(/[^a-z0-9_]/g,"_"); if(!key||!l.value.trim()) return toast("Give it a key and a name","bad");
+      const apps=S.apps.map(x=>({...x})); apps[i].features=[...(apps[i].features||[]),{key,label:l.value.trim(),desc:d.value.trim(),plan:pl.value}]; close(); await saveApps(apps,"Feature added"); }},"Add")]);
+}
+function appModal(a,i){
+  const nw=!a; a=a||{id:"",name:"",url:"",status:"soon",tagline:"",features:[]};
+  const id=el("input",{class:"in",value:a.id,disabled:!nw,placeholder:"id (e.g. pugad)"}), nm=el("input",{class:"in",value:a.name}), url=el("input",{class:"in",value:a.url,placeholder:"https://…"});
+  const tg=el("input",{class:"in",value:a.tagline,placeholder:"One line for the website card"});
+  const st=el("select",{class:"in"},...[["live","Live"],["soon","Coming soon"],["hidden","Hidden"]].map(([v,l])=>el("option",{value:v,selected:a.status===v},l)));
+  openModal(nw?"Add an app":"Edit "+a.name,el("div",{},nw?el("label",{class:"f"},el("span",{},"Short id"),id):null,el("label",{class:"f"},el("span",{},"Name"),nm),el("label",{class:"f"},el("span",{},"Link"),url),el("label",{class:"f"},el("span",{},"Short description"),tg),el("label",{class:"f"},el("span",{},"Status"),st)),close=>[
+    el("button",{class:"btn",onclick:close},"Cancel"),
+    el("button",{class:"btn btn-brass",onclick:async()=>{ const apps=S.apps.map(x=>({...x})); const row={...a,id:nw?id.value.trim().toLowerCase():a.id,name:nm.value.trim(),url:url.value.trim(),tagline:tg.value.trim(),status:st.value};
+      if(nw) apps.push(row); else apps[i]=row; close(); await saveApps(apps,"Saved"); }},"Save")]);
+}
+function appPeople(a){
+  const box=el("div",{style:"margin-top:18px"}), list=el("div",{});
+  box.append(el("h4",{style:"margin:0 0 4px"},"People & plans"), el("p",{class:"muted",style:"margin:0 0 8px;font-size:13.5px"},"See who signed up in this app and set who is on Pro. The app checks this by email."));
+  const em=el("input",{class:"in",type:"email",placeholder:"person@email.com"}), pl=el("select",{class:"in",style:"width:auto"},el("option",{value:"pro"},"Pro"),el("option",{value:"free"},"Free"));
+  box.append(el("div",{class:"row-act",style:"gap:8px;flex-wrap:wrap"},em,pl,el("button",{class:"btn btn-sm btn-brass",onclick:async()=>{ if(!em.value.trim()) return toast("Enter an email","bad"); const r=await rpc("admin_app_plan_set",{p_app:a.id,p_email:em.value.trim(),p_plan:pl.value}); if(r&&r.ok===false) return toast(r.error,"bad"); toast("Saved"); em.value=""; draw(); }},"Set plan"),
+    el("button",{class:"btn btn-sm",onclick:()=>draw(true)},"Load their sign-ups")));
+  box.append(list);
+  async function draw(withUsers){
+    list.innerHTML=""; list.append(el("div",{class:"muted"},"Loading…"));
+    let plans=[], users=null, err=null;
+    try{ plans=await rpc("admin_app_plans_list",{p_app:a.id}); }catch(e){ err=e.message; }
+    if(withUsers){ try{ const {data,error}=await sb.functions.invoke("buhat-app-users",{body:{app:a.id}}); if(error) throw error; if(data&&data.ok) users=data.users; else err=(data&&data.error)||"Couldn't load users"; }catch(e){ err="The buhat-app-users function isn't deployed yet (see the setup steps in its file). "+(e.message||""); } }
+    list.innerHTML="";
+    if(err) list.append(el("div",{class:"note"},err));
+    const planOf={}; plans.forEach(p=>planOf[p.email]=p.plan);
+    const rows=users?users.map(u=>({email:u.email,when:u.created_at,seen:u.last_sign_in_at,plan:planOf[(u.email||"").toLowerCase()]||"free"})):plans.map(p=>({email:p.email,when:p.at,plan:p.plan}));
+    if(users) list.append(el("p",{class:"muted",style:"margin:6px 0"},`${users.length} signed up · ${rows.filter(r=>r.plan==="pro").length} on Pro`));
+    if(!rows.length) list.append(el("div",{class:"empty"},"No one yet."));
+    rows.forEach(r=>list.append(el("div",{class:"list-row"}, el("div",{class:"name"},el("b",{},r.email),el("small",{},users?`joined ${fmtDate(r.when)}${r.seen?" · seen "+ago(r.seen):""}`:`set ${ago(r.when)}`)),
+      el("div",{class:"row-act"}, el("span",{class:"pill "+(r.plan==="pro"?"p-good":"p-dim")},r.plan==="pro"?"Pro":"Free"),
+        el("button",{class:"btn btn-sm",onclick:async()=>{ await rpc("admin_app_plan_set",{p_app:a.id,p_email:r.email,p_plan:r.plan==="pro"?"free":"pro"}); draw(withUsers); }},r.plan==="pro"?"Make Free":"Make Pro")))));
+  }
+  draw(false);
+  return box;
+}
+
 function adModal(a){
   a=a||{weight:1,active:true};
   const i=(v,ph,type)=>el("input",{class:"in",value:v||"",placeholder:ph||"",type:type||"text"});
