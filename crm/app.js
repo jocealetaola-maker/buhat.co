@@ -1,0 +1,950 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const SB_URL = 'https://vnztvasfojliizflrnix.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZuenR2YXNmb2psaWl6Zmxybml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNDQ4NjAsImV4cCI6MjA5NjkyMDg2MH0.ec2qhBYO58i9Zcmuk9tmZ4faf8epc0UebP8GKnENuGM';
+const sb = window.__CRM_CLIENT__ || createClient(SB_URL, SB_KEY, { auth: { storageKey: 'buhat-crm-auth' } });
+
+/* ---------------- tiny DOM helpers ---------------- */
+const app = document.getElementById('app');
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k === 'value') e.value = v;
+    else if (k === 'checked') e.checked = !!v;
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+const svg = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '2'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.innerHTML = d; return s; };
+const I = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  lead: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  applicant: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  placement: '<path d="M8 12l3 3 5-6"/><rect x="3" y="3" width="18" height="18" rx="4"/>',
+  job: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  contact: '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M8 17c.8-2 2.2-3 4-3s3.2 1 4 3"/>',
+  company: '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h3a1 1 0 0 1 1 1v11"/><path d="M8 7h4M8 11h4M8 15h4M2 21h20"/>',
+  task: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 12l3 3 5-5"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  note: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  form: '<path d="M4 4h16v12H5l-1 4z"/>',
+  stage: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
+};
+const ico = (n) => svg(I[n] || I.note);
+
+let toastT;
+function toast(msg, kind) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
+  const t = h('div', { class: 'toast' + (kind ? ' ' + kind : ''), role: 'status' }, msg);
+  document.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3500);
+}
+async function q(p) {
+  const { data, error, count } = await p;
+  if (error) { toast(error.message || 'Something went wrong', 'err'); throw error; }
+  return count != null && data == null ? count : data;
+}
+function modal(title, body, actions, opts = {}) {
+  return new Promise((resolve) => {
+    const close = (v) => { scrim.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') close(null); };
+    const foot = h('div', { class: 'mf' });
+    const scrim = h('div', { class: 'scrim', onmousedown: (e) => { if (e.target === scrim) close(null); } },
+      h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, style: opts.wide ? 'width:min(720px,100%)' : '' },
+        h('div', { class: 'mh' }, h('h2', {}, title), h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => close(null) }, ico('x'))),
+        h('div', { class: 'mb' }, body), foot));
+    for (const a of actions || []) {
+      foot.append(h('button', { class: 'btn ' + (a.cls || ''), type: 'button', onclick: async (e) => {
+        if (!a.run) return close(a.value ?? null);
+        e.currentTarget.disabled = true;
+        try { const v = await a.run(); if (v !== false) close(v ?? true); } catch (err) { console.error(err); }
+        finally { e.currentTarget && (e.currentTarget.disabled = false); }
+      } }, a.label));
+    }
+    document.addEventListener('keydown', onKey);
+    document.body.append(scrim);
+    setTimeout(() => scrim.querySelector('input,select,textarea')?.focus(), 30);
+  });
+}
+const confirmBox = (title, text, label = 'Delete') =>
+  modal(title, h('p', { class: 'full', style: 'margin:0' }, text), [{ label: 'Cancel', value: false }, { label, cls: 'pri', value: true }]);
+
+/* ---------------- formatting ---------------- */
+const personName = (r) => (r ? [r.first_name, r.last_name].filter(Boolean).join(' ') : '');
+const initials = (s) => (s || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+const fmtDate = (d) => (d ? new Date(d.length === 10 ? d + 'T00:00' : d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const fmtDT = (d) => (d ? new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+function ago(d) {
+  const s = (Date.now() - new Date(d)) / 1000;
+  if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago'; if (s < 86400 * 30) return Math.floor(s / 86400) + 'd ago';
+  return fmtDate(d);
+}
+const money = (v, cur = 'USD') => (v == null || v === '' ? '' : new Intl.NumberFormat(undefined, { style: 'currency', currency: cur || 'USD', maximumFractionDigits: 0 }).format(v));
+const slug = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'field';
+const optList = (o) => (o || []).map((x) => (Array.isArray(x) ? { v: x[0], l: x[1] } : { v: x, l: x }));
+
+/* ---------------- state + object model ---------------- */
+const S = { me: null, members: [], pipelines: [], stages: [], fields: [], openTasks: 0 };
+const CUR = ['USD', 'GBP', 'AUD', 'CAD', 'EUR', 'PHP'];
+const JOB_STATUS = [['open', 'Open'], ['on_hold', 'On hold'], ['filled', 'Filled'], ['closed', 'Closed']];
+const owner = { key: 'owner_id', label: 'Owner', type: 'owner' };
+const OBJ = {
+  lead: { t: 'crm_leads', one: 'Lead', many: 'Leads', route: 'leads', board: true,
+    sel: '*,company:crm_companies(id,name),contact:crm_contacts(id,first_name,last_name,email,phone)',
+    title: (r) => r.name, sub: (r) => [r.company?.name, personName(r.contact)].filter(Boolean).join(' · '),
+    search: (r) => [r.name, r.company?.name, personName(r.contact), r.contact?.email, r.source].join(' '),
+    core: [{ key: 'name', label: 'Lead name', type: 'text', required: 1, full: 1 }, { key: 'company_id', label: 'Company', type: 'ref', ref: 'company' },
+      { key: 'contact_id', label: 'Contact', type: 'ref', ref: 'contact' }, { key: 'value', label: 'Deal value (per month)', type: 'number' },
+      { key: 'currency', label: 'Currency', type: 'select', options: CUR, dflt: 'USD' }, { key: 'close_date', label: 'Expected close', type: 'date' },
+      { key: 'source', label: 'Source', type: 'text' }, owner] },
+  applicant: { t: 'crm_applicants', one: 'Applicant', many: 'Applicants', route: 'applicants', board: true, sel: '*',
+    title: (r) => personName(r) || r.email || 'Applicant', sub: (r) => [r.role, r.country].filter(Boolean).join(' · '),
+    search: (r) => [personName(r), r.email, r.phone, r.role, r.country, r.source].join(' '),
+    core: [{ key: 'first_name', label: 'First name', type: 'text', required: 1 }, { key: 'last_name', label: 'Last name', type: 'text' },
+      { key: 'email', label: 'Email', type: 'email' }, { key: 'phone', label: 'Phone', type: 'phone' }, { key: 'role', label: 'Role applied for', type: 'text' },
+      { key: 'country', label: 'Country', type: 'text', dflt: 'Philippines' }, { key: 'source', label: 'Source', type: 'text' }, owner] },
+  placement: { t: 'crm_placements', one: 'Placement', many: 'Placements', route: 'placements', board: true,
+    sel: '*,applicant:crm_applicants(id,first_name,last_name,role),job:crm_jobs(id,title,company:crm_companies(id,name))',
+    title: (r) => personName(r.applicant) || 'Applicant', sub: (r) => [r.job?.title, r.job?.company?.name].filter(Boolean).join(' · '),
+    search: (r) => [personName(r.applicant), r.job?.title, r.job?.company?.name].join(' '),
+    core: [{ key: 'applicant_id', label: 'Applicant', type: 'ref', ref: 'applicant', required: 1 }, { key: 'job_id', label: 'Job', type: 'ref', ref: 'job', required: 1 },
+      { key: 'start_date', label: 'Start date', type: 'date' }, owner] },
+  job: { t: 'crm_jobs', one: 'Job', many: 'Jobs', route: 'jobs', sel: '*,company:crm_companies(id,name)',
+    title: (r) => r.title, sub: (r) => [r.company?.name, optList(JOB_STATUS).find((o) => o.v === r.status)?.l].filter(Boolean).join(' · '),
+    search: (r) => [r.title, r.company?.name, r.status].join(' '),
+    core: [{ key: 'title', label: 'Job title', type: 'text', required: 1, full: 1 }, { key: 'company_id', label: 'Client company', type: 'ref', ref: 'company' },
+      { key: 'lead_id', label: 'From lead', type: 'ref', ref: 'lead' }, { key: 'status', label: 'Status', type: 'select', options: JOB_STATUS, dflt: 'open', nullable: 0 },
+      { key: 'openings', label: 'Openings', type: 'number', dflt: 1 }, owner] },
+  contact: { t: 'crm_contacts', one: 'Contact', many: 'Contacts', route: 'contacts', sel: '*,company:crm_companies(id,name)',
+    title: (r) => personName(r) || r.email || 'Contact', sub: (r) => [r.job_title, r.company?.name].filter(Boolean).join(' · '),
+    search: (r) => [personName(r), r.email, r.phone, r.company?.name, r.job_title].join(' '),
+    core: [{ key: 'first_name', label: 'First name', type: 'text', required: 1 }, { key: 'last_name', label: 'Last name', type: 'text' },
+      { key: 'email', label: 'Email', type: 'email' }, { key: 'phone', label: 'Phone', type: 'phone' }, { key: 'job_title', label: 'Job title', type: 'text' },
+      { key: 'company_id', label: 'Company', type: 'ref', ref: 'company' }, owner] },
+  company: { t: 'crm_companies', one: 'Company', many: 'Companies', route: 'companies', sel: '*',
+    title: (r) => r.name, sub: (r) => [r.country, r.website].filter(Boolean).join(' · '),
+    search: (r) => [r.name, r.country, r.website].join(' '),
+    core: [{ key: 'name', label: 'Company name', type: 'text', required: 1, full: 1 }, { key: 'website', label: 'Website', type: 'url' },
+      { key: 'country', label: 'Country', type: 'text' }, { key: 'phone', label: 'Phone', type: 'phone' }, owner] },
+};
+const ROUTE2OBJ = Object.fromEntries(Object.entries(OBJ).map(([k, o]) => [o.route, k]));
+const customFields = (obj) => S.fields.filter((f) => f.object === obj).sort((a, b) => a.position - b.position);
+const pipelinesOf = (obj) => S.pipelines.filter((p) => p.object === obj).sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+const stagesOf = (pid) => S.stages.filter((s) => s.pipeline_id === pid).sort((a, b) => a.position - b.position);
+const stageById = (id) => S.stages.find((s) => s.id === id);
+const memberName = (id) => S.members.find((m) => m.id === id)?.name || S.members.find((m) => m.id === id)?.email || '';
+const isAdmin = () => ['owner', 'admin'].includes(S.me?.role);
+const recUrl = (obj, id) => `#/r/${obj}/${id}`;
+
+async function loadSettings() {
+  const [m, p, s, f] = await Promise.all([
+    q(sb.from('crm_members').select('*').order('created_at')),
+    q(sb.from('crm_pipelines').select('*')),
+    q(sb.from('crm_stages').select('*')),
+    q(sb.from('crm_fields').select('*')),
+  ]);
+  Object.assign(S, { members: m, pipelines: p, stages: s, fields: f });
+}
+async function refreshTaskBadge() {
+  const now = new Date(); now.setHours(23, 59, 59, 999);
+  S.openTasks = await q(sb.from('crm_tasks').select('id', { count: 'exact', head: true }).eq('done', false).eq('assignee_id', S.me.id).lte('due_at', now.toISOString()));
+  const b = document.getElementById('taskBadge'); if (b) { b.textContent = S.openTasks; b.classList.toggle('hide', !S.openTasks); }
+}
+
+/* ---------------- field inputs + display ---------------- */
+function refTitle(obj, r) { return OBJ[obj].title(r); }
+async function refSearch(obj, term) {
+  const o = OBJ[obj]; let qb = sb.from(o.t).select(o.sel).limit(12);
+  const t = term.replace(/[%,()]/g, ' ').trim();
+  if (t) {
+    const cols = { lead: ['name'], applicant: ['first_name', 'last_name', 'email'], placement: [], job: ['title'], contact: ['first_name', 'last_name', 'email'], company: ['name'] }[obj];
+    if (cols.length) qb = qb.or(cols.map((c) => `${c}.ilike.%${t}%`).join(','));
+  }
+  return q(qb.order('created_at', { ascending: false }));
+}
+const titleCache = new Map();
+async function fetchTitle(obj, id) {
+  const k = obj + id; if (titleCache.has(k)) return titleCache.get(k);
+  const r = await q(sb.from(OBJ[obj].t).select(OBJ[obj].sel).eq('id', id).maybeSingle());
+  const t = r ? refTitle(obj, r) : '(deleted)'; titleCache.set(k, t); return t;
+}
+
+function picker(def, value, label) {
+  let cur = value || null;
+  const span = h('span', {}, label || '');
+  const menu = h('div', { class: 'menu hide' });
+  const input = h('input', { type: 'text', placeholder: `Search ${OBJ[def.ref].many.toLowerCase()}…`, class: 'hide' });
+  const clear = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Clear', onclick: () => { cur = null; span.textContent = ''; clear.classList.add('hide'); } }, ico('x'));
+  if (!cur) clear.classList.add('hide');
+  const wrap = h('div', { class: 'picker' });
+  const boxEl = h('div', { class: 'cur', tabindex: '0', onclick: open, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } }, span, clear);
+  let timer;
+  function open(e) { if (e && e.target.closest('.icon-btn')) return; boxEl.classList.add('hide'); input.classList.remove('hide'); input.value = ''; input.focus(); run(); }
+  function done() { setTimeout(() => { menu.classList.add('hide'); input.classList.add('hide'); boxEl.classList.remove('hide'); }, 150); }
+  async function run() {
+    const rows = await refSearch(def.ref, input.value);
+    menu.replaceChildren(...rows.map((r) => h('button', { type: 'button', onmousedown: (e) => { e.preventDefault(); pick(r.id, refTitle(def.ref, r)); } },
+      refTitle(def.ref, r), h('small', {}, OBJ[def.ref].sub(r)))));
+    if (['company', 'contact'].includes(def.ref) && input.value.trim()) {
+      menu.append(h('button', { type: 'button', class: 'new', onmousedown: async (e) => {
+        e.preventDefault(); const v = input.value.trim();
+        const row = def.ref === 'company' ? { name: v } : { first_name: v.split(' ')[0], last_name: v.split(' ').slice(1).join(' ') };
+        const r = await q(sb.from(OBJ[def.ref].t).insert({ ...row, owner_id: S.me.id }).select(OBJ[def.ref].sel).single());
+        pick(r.id, refTitle(def.ref, r)); toast(`${OBJ[def.ref].one} created`);
+      } }, `+ Create ${OBJ[def.ref].one.toLowerCase()} "${input.value.trim()}"`));
+    }
+    if (!menu.children.length) menu.append(h('div', { class: 'empty', style: 'padding:10px' }, 'No matches'));
+    menu.classList.remove('hide');
+  }
+  function pick(id, t) { cur = id; span.textContent = t; clear.classList.remove('hide'); input.blur(); done(); }
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+  input.addEventListener('blur', done);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); input.blur(); } });
+  wrap.append(boxEl, input, menu);
+  return { el: wrap, get: () => cur };
+}
+
+function fieldInput(def, value, label) {
+  const t = def.type;
+  if (t === 'ref') return picker(def, value, label);
+  if (t === 'owner') {
+    const s = h('select', {}, h('option', { value: '' }, '— No owner —'), S.members.filter((m) => m.active || m.id === value).map((m) => h('option', { value: m.id }, m.name || m.email)));
+    s.value = value || ''; return { el: s, get: () => s.value || null };
+  }
+  if (t === 'select') {
+    const s = h('select', {}, def.nullable === 0 ? null : h('option', { value: '' }, '—'), optList(def.options).map((o) => h('option', { value: o.v }, o.l)));
+    s.value = value ?? ''; return { el: s, get: () => s.value || null };
+  }
+  if (t === 'multiselect') {
+    const vals = new Set(Array.isArray(value) ? value : value ? [value] : []);
+    const boxes = optList(def.options).map((o) => h('label', {}, h('input', { type: 'checkbox', value: o.v, checked: vals.has(o.v) }), o.l));
+    const extra = [...vals].filter((v) => !optList(def.options).some((o) => o.v === v));
+    extra.forEach((v) => boxes.push(h('label', {}, h('input', { type: 'checkbox', value: v, checked: true }), v)));
+    const el = h('div', { class: 'checks' }, boxes);
+    return { el, get: () => { const a = [...el.querySelectorAll('input:checked')].map((i) => i.value); return a.length ? a : null; } };
+  }
+  if (t === 'checkbox') { const c = h('input', { type: 'checkbox', checked: !!value, style: 'width:auto' }); return { el: c, get: () => c.checked }; }
+  if (t === 'textarea') { const a = h('textarea', {}); a.value = value ?? ''; return { el: a, get: () => a.value.trim() || null }; }
+  const type = { number: 'number', currency: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[t] || 'text';
+  const i = h('input', { type, step: type === 'number' ? 'any' : null, value: value ?? '' });
+  return { el: i, get: () => { const v = i.value.trim(); if (!v) return null; return type === 'number' ? Number(v) : v; } };
+}
+
+function fieldDisplay(def, v, row) {
+  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return null;
+  switch (def.type) {
+    case 'currency': return money(v, row?.currency || 'USD');
+    case 'number': return def.key === 'value' ? money(v, row?.currency) : String(v);
+    case 'date': return fmtDate(v);
+    case 'multiselect': return h('span', { class: 'checks' }, (Array.isArray(v) ? v : [v]).map((x) => h('span', { class: 'chip' }, x)));
+    case 'checkbox': return v ? 'Yes' : 'No';
+    case 'url': { const href = /^https?:\/\//i.test(v) ? v : 'https://' + v; return h('a', { href, target: '_blank', rel: 'noopener' }, v); }
+    case 'email': return h('a', { href: 'mailto:' + v }, v);
+    case 'phone': return h('a', { href: 'tel:' + v.replace(/\s/g, '') }, v);
+    case 'owner': return memberName(v) || null;
+    case 'select': return optList(def.options).find((o) => o.v === v)?.l || v;
+    case 'ref': {
+      const a = h('a', { href: recUrl(def.ref, v) }, '…');
+      const emb = { company_id: row?.company, contact_id: row?.contact, applicant_id: row?.applicant, job_id: row?.job }[def.key];
+      if (emb) a.textContent = refTitle(def.ref, emb); else fetchTitle(def.ref, v).then((t) => (a.textContent = t));
+      return a;
+    }
+    default: return String(v);
+  }
+}
+
+/* ---------------- record editor (create + edit) ---------------- */
+async function editRecord(obj, row, presets = {}) {
+  const o = OBJ[obj]; const isNew = !row; row = row || {};
+  const inputs = [];
+  const body = [];
+  let pipeSel, stageSel;
+  if (o.board) {
+    const pls = pipelinesOf(obj);
+    const curP = row.pipeline_id || presets.pipeline_id || pls[0]?.id;
+    pipeSel = h('select', {}, pls.map((p) => h('option', { value: p.id }, p.name)));
+    pipeSel.value = curP;
+    stageSel = h('select', {});
+    const fillStages = () => { stageSel.replaceChildren(...stagesOf(pipeSel.value).map((s) => h('option', { value: s.id }, s.name))); };
+    fillStages(); stageSel.value = row.stage_id || presets.stage_id || stageSel.value;
+    pipeSel.addEventListener('change', fillStages);
+    if (pls.length > 1) body.push(h('label', { class: 'f' }, h('span', {}, 'Pipeline'), pipeSel));
+    body.push(h('label', { class: 'f' + (pls.length > 1 ? '' : ' full') }, h('span', {}, 'Stage'), stageSel));
+  }
+  const labelFor = (d) => {
+    const v = row[d.key] ?? presets[d.key];
+    if (d.type !== 'ref' || !v) return '';
+    const emb = { company_id: row.company, contact_id: row.contact, applicant_id: row.applicant, job_id: row.job }[d.key];
+    return emb ? refTitle(d.ref, emb) : presets['_' + d.key] || '';
+  };
+  for (const d of o.core) {
+    let v = row[d.key] ?? presets[d.key] ?? (isNew ? (d.key === 'owner_id' ? S.me.id : d.dflt) : null);
+    const inp = fieldInput(d, v, labelFor(d));
+    if (d.type === 'ref' && v && !labelFor(d)) fetchTitle(d.ref, v).then((t) => { const sp = inp.el.querySelector('.cur span'); if (sp && !sp.textContent) sp.textContent = t; });
+    inputs.push({ d, inp, core: true });
+    body.push(h('label', { class: 'f' + (d.full || ['textarea', 'multiselect'].includes(d.type) ? ' full' : '') }, h('span', {}, d.label, d.required ? h('span', { class: 'req' }, ' *') : ''), inp.el));
+  }
+  for (const d of customFields(obj)) {
+    const inp = fieldInput(d, (row.props || {})[d.key] ?? presets.props?.[d.key]);
+    inputs.push({ d, inp, core: false });
+    body.push(h('label', { class: 'f' + (['textarea', 'multiselect'].includes(d.type) ? ' full' : '') }, h('span', {}, d.label, d.required ? h('span', { class: 'req' }, ' *') : ''), inp.el));
+  }
+  return modal(isNew ? `New ${o.one.toLowerCase()}` : `Edit ${o.one.toLowerCase()}`, body, [
+    { label: 'Cancel', value: null },
+    { label: isNew ? 'Create' : 'Save', cls: 'pri', run: async () => {
+      const rec = {}; const props = { ...(row.props || {}) };
+      for (const { d, inp, core } of inputs) {
+        const v = inp.get();
+        if (d.required && (v == null || v === '')) { toast(`${d.label} is required`, 'err'); return false; }
+        if (core) rec[d.key] = v; else if (v == null) delete props[d.key]; else props[d.key] = v;
+      }
+      rec.props = props;
+      if (o.board) {
+        rec.pipeline_id = pipeSel.value; rec.stage_id = stageSel.value;
+        if (!rec.stage_id) { toast('Add a stage to this pipeline in Settings first', 'err'); return false; }
+      }
+      if (obj === 'lead' && !rec.currency) rec.currency = 'USD';
+      if (obj === 'job' && !rec.openings) rec.openings = 1;
+      if (isNew) {
+        if (o.board) rec.position = -Date.now() / 1000;
+        try { return await q(sb.from(o.t).insert(rec).select(o.sel).single()); }
+        catch (e) { if (e.code === '23505') toast('That applicant is already on this job', 'err'); return false; }
+      }
+      titleCache.delete(obj + row.id);
+      return q(sb.from(o.t).update(rec).eq('id', row.id).select(o.sel).single());
+    } },
+  ]);
+}
+
+/* ---------------- shell + routing ---------------- */
+let mainEl;
+function shell() {
+  const nav = [['home', 'Home', 'home'], ['leads', 'Leads', 'lead'], ['applicants', 'Applicants', 'applicant'], ['placements', 'Placements', 'placement'],
+    ['jobs', 'Jobs', 'job'], ['contacts', 'Contacts', 'contact'], ['companies', 'Companies', 'company'], ['tasks', 'Tasks', 'task']];
+  mainEl = h('main', { class: 'main', id: 'main' });
+  app.replaceChildren(h('div', { class: 'shell' },
+    h('aside', { class: 'side' },
+      h('a', { class: 'brand', href: '#/home' }, logo(28), 'buhat', h('small', {}, 'CRM')),
+      h('nav', { class: 'nav' },
+        nav.map(([r, l, i]) => h('a', { href: '#/' + r, 'data-r': r }, ico(i), h('span', { class: 'lbl' }, l), r === 'tasks' ? h('span', { class: 'badge hide', id: 'taskBadge' }) : null)),
+        isAdmin() ? [h('div', { class: 'sep' }), h('a', { href: '#/settings', 'data-r': 'settings' }, ico('settings'), h('span', { class: 'lbl' }, 'Settings'))] : null),
+      h('div', { class: 'me' }, h('b', {}, S.me.name || S.me.email), S.me.email, h('br'),
+        h('button', { onclick: async () => { await sb.auth.signOut(); location.hash = ''; boot(); } }, 'Sign out'))),
+    mainEl));
+  refreshTaskBadge();
+}
+function logo(n) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 64 64'); s.setAttribute('width', n); s.setAttribute('height', n);
+  s.innerHTML = '<path d="M9 38a23 23 0 0 0 46 0" fill="none" stroke="#ffb48f" stroke-width="9" stroke-linecap="round"/><circle cx="32" cy="30" r="10" fill="#1a8079" stroke="#fff" stroke-width="3"/>';
+  return s;
+}
+let routeSeq = 0;
+async function route() {
+  if (!S.me) return;
+  const seq = ++routeSeq;
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const top = parts[0] || 'home';
+  document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('on', a.dataset.r === top || (top === 'r' && OBJ[parts[1]]?.route === a.dataset.r)));
+  mainEl.replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
+  const stale = () => seq !== routeSeq;
+  try {
+    let view;
+    if (top === 'home') view = await viewHome();
+    else if (ROUTE2OBJ[top]) view = await viewCollection(ROUTE2OBJ[top], parts[1]);
+    else if (top === 'r' && OBJ[parts[1]] && parts[2]) view = await viewRecord(parts[1], parts[2]);
+    else if (top === 'tasks') view = await viewTasks();
+    else if (top === 'settings' && isAdmin()) view = await viewSettings(parts[1] || 'pipelines', parts[2]);
+    else view = h('div', { class: 'empty' }, 'Page not found. ', h('a', { href: '#/home' }, 'Go home'));
+    if (!stale()) { mainEl.replaceChildren(view); window.scrollTo(0, 0); }
+  } catch (e) {
+    console.error(e);
+    if (!stale()) mainEl.replaceChildren(h('div', { class: 'empty' }, 'Could not load this page. ', e.message || ''));
+  }
+}
+window.addEventListener('hashchange', route);
+
+/* ---------------- home ---------------- */
+async function viewHome() {
+  const week = new Date(Date.now() - 7 * 864e5).toISOString();
+  const endToday = new Date(); endToday.setHours(23, 59, 59, 999);
+  const cnt = (t, f) => q(f(sb.from(t).select('id', { count: 'exact', head: true })));
+  const [nl, na, ot, op, leads, apps, acts] = await Promise.all([
+    cnt('crm_leads', (x) => x.gte('created_at', week)),
+    cnt('crm_applicants', (x) => x.gte('created_at', week)),
+    cnt('crm_tasks', (x) => x.eq('done', false).eq('assignee_id', S.me.id).lte('due_at', endToday.toISOString())),
+    cnt('crm_jobs', (x) => x.eq('status', 'open')),
+    q(sb.from('crm_leads').select('stage_id,value,currency').limit(5000)),
+    q(sb.from('crm_applicants').select('stage_id').limit(5000)),
+    q(sb.from('crm_activities').select('*').in('type', ['form', 'stage']).order('created_at', { ascending: false }).limit(12)),
+  ]);
+  const stat = (n, l, href) => h('a', { class: 'card stat', href, style: 'text-decoration:none;color:inherit' }, h('b', {}, n), h('span', {}, l));
+  const funnel = (obj, rows) => {
+    const pl = pipelinesOf(obj)[0]; if (!pl) return null;
+    const st = stagesOf(pl.id); const max = Math.max(1, ...st.map((s) => rows.filter((r) => r.stage_id === s.id).length));
+    return h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, OBJ[obj].many + ' by stage'), h('a', { href: '#/' + OBJ[obj].route, class: 'btn sm ghost' }, 'Open board')),
+      h('div', { class: 'bd', style: 'display:flex;flex-direction:column;gap:8px' }, st.map((s) => {
+        const n = rows.filter((r) => r.stage_id === s.id).length;
+        return h('div', { style: 'display:grid;grid-template-columns:110px 1fr 34px;gap:8px;align-items:center' },
+          h('span', { style: 'font-size:12.5px' }, s.name),
+          h('div', { style: 'background:var(--panel2);border-radius:6px;height:14px;overflow:hidden' }, h('div', { style: `width:${(n / max) * 100}%;background:${s.color};height:100%` })),
+          h('b', { style: 'text-align:right' }, n));
+      })));
+  };
+  const titles = {};
+  await Promise.all(acts.map(async (a) => { titles[a.id] = await fetchTitle(a.entity_type, a.entity_id); }));
+  const hr = new Date().getHours();
+  return h('div', {},
+    h('div', { class: 'top' }, h('h1', {}, (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + ', ' + (S.me.name || '').split(' ')[0])),
+    h('div', { class: 'stats' }, stat(nl, 'New leads this week', '#/leads'), stat(na, 'New applicants this week', '#/applicants'),
+      stat(ot, 'Your tasks due today or overdue', '#/tasks'), stat(op, 'Open jobs', '#/jobs')),
+    h('div', { class: 'grid2', style: 'grid-template-columns:1fr 1fr' },
+      h('div', { class: 'stack' }, funnel('lead', leads), funnel('applicant', apps)),
+      h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Recent activity')),
+        h('div', { class: 'bd' }, acts.length ? h('ul', { class: 'tl', style: 'margin:0' }, acts.map((a) => h('li', {},
+          h('span', { class: 'ic ' + a.type }, ico(a.type)),
+          h('div', {}, h('div', {}, h('a', { href: recUrl(a.entity_type, a.entity_id), style: 'font-weight:600;text-decoration:none' }, titles[a.id]), ' ',
+            h('span', { class: 'dim' }, a.type === 'form' ? `sent the ${(a.meta.form || 'website form').toLowerCase()} form` : a.body.replace(/^Moved/, 'moved'))),
+          h('div', { class: 'meta' }, ago(a.created_at))))))
+          : h('div', { class: 'empty' }, 'Nothing yet. New website enquiries and applications will show up here.')))));
+}
+
+/* ---------------- collections: board + list ---------------- */
+const prefs = { get: (k, d) => { try { return localStorage.getItem('crm.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('crm.' + k, v); } catch {} } };
+
+async function viewCollection(obj, mode) {
+  const o = OBJ[obj];
+  const pls = o.board ? pipelinesOf(obj) : [];
+  let pid = prefs.get('pipe.' + obj, pls[0]?.id); if (o.board && !pls.some((p) => p.id === pid)) pid = pls[0]?.id;
+  mode = o.board ? (mode || prefs.get('mode.' + obj, 'board')) : 'list';
+  if (o.board) prefs.set('mode.' + obj, mode);
+  let qb = sb.from(o.t).select(o.sel).limit(3000);
+  if (o.board && mode === 'board') qb = qb.eq('pipeline_id', pid).order('position');
+  else qb = qb.order('created_at', { ascending: false });
+  const rows = await q(qb);
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+  let term = '', ownerF = '';
+  const holder = h('div');
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search…', oninput: (e) => { term = e.target.value.toLowerCase(); draw(); } });
+  const ownerSel = h('select', { style: 'width:auto', onchange: (e) => { ownerF = e.target.value; draw(); } },
+    h('option', { value: '' }, 'All owners'), h('option', { value: S.me.id }, 'Mine'), S.members.filter((m) => m.id !== S.me.id).map((m) => h('option', { value: m.id }, m.name || m.email)));
+  const filtered = () => rows.filter((r) => (!term || o.search(r).toLowerCase().includes(term)) && (!ownerF || r.owner_id === ownerF));
+  const cardFields = customFields(obj).filter((f) => f.show_on_card);
+
+  function draw() { holder.replaceChildren(mode === 'board' ? board() : list()); }
+  function board() {
+    const st = stagesOf(pid);
+    if (!st.length) return h('div', { class: 'empty' }, 'This pipeline has no stages yet. ', isAdmin() ? h('a', { href: '#/settings/pipelines/' + obj }, 'Add stages') : '');
+    const vis = filtered();
+    return h('div', { class: 'board' }, st.map((s) => {
+      const items = vis.filter((r) => r.stage_id === s.id);
+      const sum = obj === 'lead' ? items.reduce((a, r) => a + (Number(r.value) || 0), 0) : 0;
+      const cb = h('div', { class: 'cb', 'data-stage': s.id }, items.map(card));
+      cb.addEventListener('dragover', (e) => {
+        e.preventDefault(); cb.classList.add('over');
+        const d = document.querySelector('.kc.dragging'); if (!d) return;
+        const after = [...cb.querySelectorAll('.kc:not(.dragging)')].find((c) => { const b = c.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+        if (after) cb.insertBefore(d, after); else cb.append(d);
+      });
+      cb.addEventListener('dragleave', (e) => { if (!cb.contains(e.relatedTarget)) cb.classList.remove('over'); });
+      cb.addEventListener('drop', async (e) => {
+        e.preventDefault(); cb.classList.remove('over');
+        const d = document.querySelector('.kc.dragging'); if (!d) return;
+        const r = byId[d.dataset.id]; const cards = [...cb.querySelectorAll('.kc')]; const i = cards.indexOf(d);
+        const prev = byId[cards[i - 1]?.dataset.id], next = byId[cards[i + 1]?.dataset.id];
+        const pos = prev && next ? (prev.position + next.position) / 2 : prev ? prev.position + 1 : next ? next.position - 1 : 0;
+        const patch = { position: pos }; if (r.stage_id !== s.id) patch.stage_id = s.id;
+        const old = { position: r.position, stage_id: r.stage_id };
+        Object.assign(r, patch); dropped = true; draw();
+        try { await q(sb.from(o.t).update(patch).eq('id', r.id)); if (patch.stage_id) toast(`Moved to ${s.name}`); }
+        catch { Object.assign(r, old); draw(); }
+      });
+      return h('div', { class: 'col' },
+        h('div', { class: 'ch' }, h('span', { class: 'dot', style: 'background:' + s.color }), s.name, h('span', { class: 'n' }, items.length),
+          sum ? h('span', { class: 'sum' }, money(sum, items.find((r) => r.value)?.currency)) : null),
+        cb);
+    }));
+  }
+  let dropped = false;
+  function card(r) {
+    const days = Math.floor((Date.now() - new Date(r.stage_changed_at)) / 864e5);
+    const el = h('div', { class: 'kc', draggable: 'true', 'data-id': r.id, tabindex: '0',
+      onclick: () => (location.hash = recUrl(obj, r.id)), onkeydown: (e) => { if (e.key === 'Enter') location.hash = recUrl(obj, r.id); } },
+      h('div', { class: 't' }, o.title(r)), o.sub(r) ? h('div', { class: 's' }, o.sub(r)) : null,
+      (() => { const chips = cardFields.map((f) => { const v = (r.props || {})[f.key]; const d = fieldDisplay(f, v, r); if (!d) return null;
+        return f.type === 'multiselect' ? v.map((x) => h('span', { class: 'chip' }, x)) : h('span', { class: 'chip peach', title: f.label }, typeof d === 'string' ? `${f.label}: ${d}` : d); }).flat().filter(Boolean);
+        if (obj === 'lead' && r.value) chips.unshift(h('span', { class: 'chip grey' }, money(r.value, r.currency) + '/mo'));
+        return chips.length ? h('div', { class: 'pr' }, chips) : null; })(),
+      h('div', { class: 'ft' }, days > 0 ? `${days}d in stage` : 'Today', r.owner_id ? h('span', { class: 'av', title: memberName(r.owner_id) }, initials(memberName(r.owner_id))) : null));
+    el.addEventListener('dragstart', (e) => { dropped = false; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.id); });
+    el.addEventListener('dragend', () => { el.classList.remove('dragging'); document.querySelectorAll('.cb.over').forEach((c) => c.classList.remove('over')); if (!dropped) draw(); });
+    return el;
+  }
+  const cols = [
+    { l: o.one, v: (r) => o.title(r), s: (r) => o.title(r) },
+    ...(obj === 'lead' ? [{ l: 'Company', v: (r) => r.company?.name || '' }, { l: 'Value', v: (r) => money(r.value, r.currency), s: (r) => Number(r.value) || 0 }] : []),
+    ...(obj === 'applicant' ? [{ l: 'Role', v: (r) => r.role || '' }, { l: 'Email', v: (r) => r.email || '' }] : []),
+    ...(obj === 'placement' ? [{ l: 'Job', v: (r) => o.sub(r) }] : []),
+    ...(obj === 'contact' ? [{ l: 'Email', v: (r) => r.email || '' }, { l: 'Company', v: (r) => r.company?.name || '' }] : []),
+    ...(obj === 'company' ? [{ l: 'Country', v: (r) => r.country || '' }, { l: 'Website', v: (r) => r.website || '' }] : []),
+    ...(obj === 'job' ? [{ l: 'Company', v: (r) => r.company?.name || '' }, { l: 'Status', v: (r) => optList(JOB_STATUS).find((x) => x.v === r.status)?.l }, { l: 'Openings', v: (r) => r.openings, s: (r) => r.openings }] : []),
+    ...(o.board ? [{ l: 'Stage', v: (r) => stageById(r.stage_id)?.name || '', s: (r) => { const s = stageById(r.stage_id); return (pipelinesOf(obj).findIndex((p) => p.id === s?.pipeline_id)) * 100 + (s?.position || 0); } }] : []),
+    ...customFields(obj).filter((f) => f.show_on_card).map((f) => ({ l: f.label, v: (r) => { const d = fieldDisplay(f, (r.props || {})[f.key], r); return d == null ? '' : typeof d === 'string' ? d : d.textContent; }, s: (r) => (r.props || {})[f.key] ?? '' })),
+    { l: 'Owner', v: (r) => memberName(r.owner_id) },
+    { l: 'Created', v: (r) => fmtDate(r.created_at), s: (r) => r.created_at },
+  ];
+  let sortI = cols.length - 1, sortDir = -1;
+  function list() {
+    const vis = filtered();
+    if (!vis.length) return h('div', { class: 'card empty' }, rows.length ? 'No matches.' : `No ${o.many.toLowerCase()} yet.`);
+    const c = cols[sortI]; const key = c.s || c.v;
+    vis.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+    return h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, cols.map((c, i) => h('th', { onclick: () => { if (sortI === i) sortDir *= -1; else { sortI = i; sortDir = 1; } draw(); } }, c.l, sortI === i ? (sortDir > 0 ? ' ↑' : ' ↓') : '')))),
+      h('tbody', {}, vis.map((r) => h('tr', { class: 'rw', onclick: () => (location.hash = recUrl(obj, r.id)) }, cols.map((c, i) => h('td', { class: i === 0 ? 't' : '' }, c.v(r) ?? '')))))));
+  }
+  function exportCsv() {
+    const allCols = [...o.core.map((d) => ({ l: d.label, v: (r) => { const x = fieldDisplay(d, r[d.key], r); return x == null ? '' : typeof x === 'string' ? x : x.textContent; } })),
+      ...(o.board ? [{ l: 'Stage', v: (r) => stageById(r.stage_id)?.name || '' }] : []),
+      ...customFields(obj).map((f) => ({ l: f.label, v: (r) => { const v = (r.props || {})[f.key]; return Array.isArray(v) ? v.join('; ') : v ?? ''; } })),
+      { l: 'Created', v: (r) => r.created_at }];
+    const esc = (s) => { s = String(s ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const csv = [allCols.map((c) => esc(c.l)).join(','), ...filtered().map((r) => allCols.map((c) => esc(c.v(r))).join(','))].join('\n');
+    const a = h('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `buhat-${o.route}-${new Date().toISOString().slice(0, 10)}.csv` });
+    document.body.append(a); a.click(); a.remove();
+  }
+  const pipeSel = pls.length > 1 && mode === 'board' ? h('select', { style: 'width:auto', onchange: (e) => { prefs.set('pipe.' + obj, e.target.value); route(); } }, pls.map((p) => h('option', { value: p.id }, p.name))) : null;
+  if (pipeSel) pipeSel.value = pid;
+  draw();
+  return h('div', {},
+    h('div', { class: 'top' }, h('h1', {}, o.many), pipeSel,
+      o.board ? h('div', { class: 'seg' }, h('button', { class: mode === 'board' ? 'on' : '', onclick: () => (location.hash = `#/${o.route}/board`) }, 'Board'),
+        h('button', { class: mode === 'list' ? 'on' : '', onclick: () => (location.hash = `#/${o.route}/list`) }, 'List')) : null,
+      search, ownerSel, h('button', { class: 'btn', onclick: exportCsv, title: 'Download as a spreadsheet' }, 'Export'),
+      h('button', { class: 'btn pri', onclick: async () => { const r = await editRecord(obj, null, o.board && mode === 'board' ? { pipeline_id: pid } : {}); if (r) location.hash = recUrl(obj, r.id); } }, '+ New ' + o.one.toLowerCase())),
+    holder);
+}
+
+/* ---------------- record page ---------------- */
+async function viewRecord(obj, id) {
+  const o = OBJ[obj];
+  const r = await q(sb.from(o.t).select(o.sel).eq('id', id).maybeSingle());
+  if (!r) return h('div', { class: 'empty' }, 'This record was deleted or does not exist. ', h('a', { href: '#/' + o.route }, 'Back to ' + o.many.toLowerCase()));
+  titleCache.set(obj + id, o.title(r));
+  const reload = () => route();
+
+  // header
+  const hd = h('div', { class: 'rec-hd' },
+    h('div', { class: 'ttl' }, h('h1', {}, o.title(r)), o.sub(r) ? h('p', {}, o.sub(r)) : null),
+    h('button', { class: 'btn', onclick: async () => { if (await editRecord(obj, r)) reload(); } }, 'Edit'),
+    h('button', { class: 'btn danger', onclick: async () => {
+      if (!(await confirmBox(`Delete this ${o.one.toLowerCase()}?`, `"${o.title(r)}" and its notes and tasks will be deleted. This can't be undone.`))) return;
+      await q(sb.from(o.t).delete().eq('id', id)); toast('Deleted'); location.hash = '#/' + o.route;
+    } }, 'Delete'));
+
+  // stage bar
+  let stageBar = null;
+  if (o.board) {
+    const pls = pipelinesOf(obj); const st = stagesOf(r.stage_id ? stageById(r.stage_id)?.pipeline_id : r.pipeline_id);
+    const curIdx = st.findIndex((s) => s.id === r.stage_id);
+    const moveTo = async (patch, label) => { await q(sb.from(o.t).update(patch).eq('id', id)); toast('Moved to ' + label); reload(); };
+    stageBar = h('div', { class: 'stagebar' },
+      pls.length > 1 ? h('select', { onchange: (e) => { const first = stagesOf(e.target.value)[0]; if (first) moveTo({ pipeline_id: e.target.value, stage_id: first.id }, first.name); } },
+        pls.map((p) => h('option', { value: p.id, selected: p.id === r.pipeline_id }, p.name))) : null,
+      st.map((s, i) => h('button', { class: (s.id === r.stage_id ? 'on ' : i < curIdx && s.kind === 'open' ? 'done ' : '') + s.kind, onclick: () => s.id !== r.stage_id && moveTo({ stage_id: s.id }, s.name) }, s.name)));
+  }
+
+  // properties
+  const fieldsList = [...o.core.filter((d) => !(obj === 'lead' && d.key === 'currency')), ...customFields(obj)];
+  const about = h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'About')),
+    h('div', { class: 'bd' }, h('dl', { class: 'props' }, fieldsList.map((d) => {
+      const v = o.core.includes(d) ? r[d.key] : (r.props || {})[d.key];
+      const disp = fieldDisplay(d, v, r);
+      return h('div', {}, h('dt', {}, d.label), h('dd', { class: disp == null ? 'none' : '' }, disp ?? '—'));
+    }), h('div', {}, h('dt', {}, 'Created'), h('dd', {}, fmtDT(r.created_at))))));
+
+  const left = h('div', { class: 'stack' }, about);
+  if (obj === 'applicant') left.append(cvCard(r, reload));
+  left.append(...(await associations(obj, r, reload)));
+
+  const right = h('div', { class: 'stack' }, await tasksCard(obj, id), await timeline(obj, id));
+  return h('div', {}, h('div', { class: 'crumbs' }, h('a', { href: '#/' + o.route }, '← ' + o.many)), hd, stageBar, h('div', { class: 'grid2' }, left, right));
+}
+
+function cvCard(r, reload) {
+  const file = h('input', { type: 'file', accept: '.pdf,.doc,.docx', class: 'hide', onchange: async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return toast('CVs must be 5 MB or smaller', 'err');
+    const path = `applications/${crypto.randomUUID()}/${f.name.replace(/[^\w.-]+/g, '_')}`;
+    const { error } = await sb.storage.from('crm-cvs').upload(path, f, { contentType: f.type });
+    if (error) return toast(error.message, 'err');
+    await q(sb.from('crm_applicants').update({ cv_path: path }).eq('id', r.id)); toast('CV uploaded'); reload();
+  } });
+  const name = r.cv_path ? r.cv_path.split('/').pop() : null;
+  return h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'CV'), h('button', { class: 'btn sm', onclick: () => file.click() }, r.cv_path ? 'Replace' : 'Upload')), file,
+    h('div', { class: 'bd' }, name ? h('button', { class: 'linkbtn', onclick: async () => {
+      const w = window.open('', '_blank');
+      const { data, error } = await sb.storage.from('crm-cvs').createSignedUrl(r.cv_path, 300);
+      if (error) { w?.close(); return toast(error.message, 'err'); }
+      if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+    } }, '📄 ' + name) : h('span', { class: 'dim' }, 'No CV yet')));
+}
+
+function assocCard(title, items, action) {
+  return h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, title), action),
+    h('div', { class: 'bd' }, items.length ? h('div', { class: 'assoc' }, items) : h('span', { class: 'dim' }, 'None yet')));
+}
+const assocItem = (obj, row, extra) => h('a', { class: 'it', href: recUrl(obj, row.id) }, h('span', {}, OBJ[obj].title(row)), h('span', { class: 's' }, extra ?? OBJ[obj].sub(row)));
+const stageChip = (row) => { const s = stageById(row.stage_id); return s ? h('span', { class: 'chip', style: `background:${s.color}33` }, s.name) : ''; };
+
+async function associations(obj, r, reload) {
+  const out = [];
+  const newBtn = (label, target, presets) => h('button', { class: 'btn sm', onclick: async () => { if (await editRecord(target, null, presets)) reload(); } }, label);
+  if (obj === 'company') {
+    const [cs, ls, js] = await Promise.all([
+      q(sb.from('crm_contacts').select(OBJ.contact.sel).eq('company_id', r.id)),
+      q(sb.from('crm_leads').select(OBJ.lead.sel).eq('company_id', r.id)),
+      q(sb.from('crm_jobs').select(OBJ.job.sel).eq('company_id', r.id))]);
+    const pre = { company_id: r.id, _company_id: r.name };
+    out.push(assocCard('Contacts', cs.map((c) => assocItem('contact', c, c.email || '')), newBtn('+ Add', 'contact', pre)),
+      assocCard('Leads', ls.map((l) => assocItem('lead', l, stageChip(l))), newBtn('+ Add', 'lead', { ...pre, name: r.name })),
+      assocCard('Jobs', js.map((j) => assocItem('job', j)), newBtn('+ Add', 'job', pre)));
+  }
+  if (obj === 'contact') {
+    const ls = await q(sb.from('crm_leads').select(OBJ.lead.sel).eq('contact_id', r.id));
+    out.push(assocCard('Leads', ls.map((l) => assocItem('lead', l, stageChip(l))),
+      newBtn('+ Add', 'lead', { contact_id: r.id, _contact_id: personName(r), company_id: r.company_id, _company_id: r.company?.name, name: r.company?.name || personName(r) })));
+  }
+  if (obj === 'lead') {
+    const js = await q(sb.from('crm_jobs').select(OBJ.job.sel).eq('lead_id', r.id));
+    out.push(assocCard('Jobs to fill', js.map((j) => assocItem('job', j)),
+      newBtn('+ Add job', 'job', { lead_id: r.id, _lead_id: r.name, company_id: r.company_id, _company_id: r.company?.name, title: (r.props?.roles_needed || [])[0] || '' })));
+  }
+  if (obj === 'job') {
+    const ps = await q(sb.from('crm_placements').select(OBJ.placement.sel).eq('job_id', r.id).order('position'));
+    out.push(assocCard('Candidates', ps.map((p) => assocItem('placement', p, stageChip(p))),
+      newBtn('+ Add candidate', 'placement', { job_id: r.id, _job_id: r.title })));
+  }
+  if (obj === 'applicant') {
+    const ps = await q(sb.from('crm_placements').select(OBJ.placement.sel).eq('applicant_id', r.id));
+    out.push(assocCard('Submitted to jobs', ps.map((p) => h('a', { class: 'it', href: recUrl('placement', p.id) }, h('span', {}, p.job?.title || 'Job'), h('span', { class: 's' }, stageChip(p)))),
+      newBtn('+ Submit to a job', 'placement', { applicant_id: r.id, _applicant_id: personName(r) })));
+  }
+  if (obj === 'placement') {
+    out.push(assocCard('Linked', [r.applicant && assocItem('applicant', r.applicant, 'Applicant'), r.job && assocItem('job', r.job, 'Job')].filter(Boolean)));
+  }
+  return out;
+}
+
+/* ---------------- tasks ---------------- */
+function dueLabel(t) {
+  if (!t.due_at) return 'No due date';
+  const d = new Date(t.due_at); const today = new Date(); today.setHours(0, 0, 0, 0);
+  const late = !t.done && d < new Date();
+  const day = Math.round((new Date(d).setHours(0, 0, 0, 0) - today) / 864e5);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const txt = day === 0 ? 'Today ' + time : day === 1 ? 'Tomorrow ' + time : day === -1 ? 'Yesterday ' + time : fmtDT(t.due_at);
+  return late ? h('span', { class: 'late' }, 'Overdue · ' + txt) : txt;
+}
+function taskRow(t, onChange, showLink) {
+  const link = showLink && t.entity_type ? h('a', { href: recUrl(t.entity_type, t.entity_id) }, '…') : null;
+  if (link) fetchTitle(t.entity_type, t.entity_id).then((x) => (link.textContent = x));
+  return h('div', { class: 'task' + (t.done ? ' done' : '') },
+    h('input', { type: 'checkbox', checked: t.done, 'aria-label': 'Done', onchange: async (e) => {
+      await q(sb.from('crm_tasks').update({ done: e.target.checked, done_at: e.target.checked ? new Date().toISOString() : null }).eq('id', t.id));
+      if (e.target.checked && t.entity_type) await q(sb.from('crm_activities').insert({ entity_type: t.entity_type, entity_id: t.entity_id, type: 'task', body: 'Completed task: ' + t.title, created_by: S.me.id }));
+      refreshTaskBadge(); onChange();
+    } }),
+    h('div', { style: 'flex:1;min-width:0' }, h('div', { class: 'tt' }, t.title), t.notes ? h('div', { class: 'dim', style: 'white-space:pre-wrap;font-size:12.5px' }, t.notes) : null,
+      h('div', { class: 'tm' }, dueLabel(t), t.assignee_id ? ' · ' + memberName(t.assignee_id) : '', link ? [' · ', link] : null)),
+    h('button', { class: 'icon-btn', 'aria-label': 'Edit task', title: 'Edit', onclick: async () => { if (await taskModal(t)) onChange(); } }, ico('note')));
+}
+async function taskModal(t, entity) {
+  const isNew = !t?.id; t = t || {};
+  const title = h('input', { type: 'text', value: t.title || '' });
+  const pad = (n) => String(n).padStart(2, '0');
+  const toLocal = (d) => { d = new Date(d); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const dflt = new Date(); dflt.setDate(dflt.getDate() + 1); dflt.setHours(9, 0, 0, 0);
+  const due = h('input', { type: 'datetime-local', value: t.due_at ? toLocal(t.due_at) : isNew ? toLocal(dflt) : '' });
+  const who = fieldInput({ type: 'owner' }, isNew ? S.me.id : t.assignee_id);
+  const notes = h('textarea', {}); notes.value = t.notes || '';
+  const actions = [{ label: 'Cancel', value: null }];
+  if (!isNew) actions.unshift({ label: 'Delete', cls: 'danger', run: async () => { await q(sb.from('crm_tasks').delete().eq('id', t.id)); refreshTaskBadge(); return true; } });
+  actions.push({ label: isNew ? 'Add task' : 'Save', cls: 'pri', run: async () => {
+    if (!title.value.trim()) { toast('Give the task a title', 'err'); return false; }
+    const rec = { title: title.value.trim(), due_at: due.value ? new Date(due.value).toISOString() : null, assignee_id: who.get(), notes: notes.value.trim() || null };
+    if (isNew) { Object.assign(rec, entity || {}, { created_by: S.me.id }); await q(sb.from('crm_tasks').insert(rec)); }
+    else await q(sb.from('crm_tasks').update(rec).eq('id', t.id));
+    refreshTaskBadge(); return true;
+  } });
+  return modal(isNew ? 'New task' : 'Edit task', [
+    h('label', { class: 'f full' }, h('span', {}, 'Task'), title), h('label', { class: 'f' }, h('span', {}, 'Due'), due),
+    h('label', { class: 'f' }, h('span', {}, 'Assigned to'), who.el), h('label', { class: 'f full' }, h('span', {}, 'Notes'), notes)], actions);
+}
+async function tasksCard(obj, id) {
+  const wrap = h('div', { class: 'card' });
+  async function draw() {
+    const ts = await q(sb.from('crm_tasks').select('*').eq('entity_type', obj).eq('entity_id', id).order('done').order('due_at', { nullsFirst: false }));
+    const open = ts.filter((t) => !t.done), done = ts.filter((t) => t.done);
+    wrap.replaceChildren(h('div', { class: 'hd' }, h('h3', {}, 'Tasks'), h('button', { class: 'btn sm', onclick: async () => { if (await taskModal(null, { entity_type: obj, entity_id: id })) draw(); } }, '+ Task')),
+      h('div', { class: 'bd' }, open.length ? open.map((t) => taskRow(t, draw)) : h('span', { class: 'dim' }, done.length ? 'All done.' : 'No tasks. Add a follow-up so nothing slips.'),
+        done.length ? h('details', { style: 'margin-top:8px' }, h('summary', { class: 'dim', style: 'cursor:pointer;font-size:12.5px' }, `${done.length} completed`), done.map((t) => taskRow(t, draw))) : null));
+  }
+  await draw(); return wrap;
+}
+async function viewTasks() {
+  const scope = prefs.get('tasks.scope', 'mine');
+  let qb = sb.from('crm_tasks').select('*').eq('done', false).order('due_at', { nullsFirst: false }).limit(1000);
+  if (scope === 'mine') qb = qb.eq('assignee_id', S.me.id);
+  const ts = await q(qb);
+  const now = new Date(), eod = new Date(); eod.setHours(23, 59, 59, 999); const week = new Date(eod.getTime() + 6 * 864e5);
+  const groups = [['Overdue', (t) => t.due_at && new Date(t.due_at) < now], ['Today', (t) => t.due_at && new Date(t.due_at) >= now && new Date(t.due_at) <= eod],
+    ['Next 7 days', (t) => t.due_at && new Date(t.due_at) > eod && new Date(t.due_at) <= week], ['Later', (t) => t.due_at && new Date(t.due_at) > week], ['No due date', (t) => !t.due_at]];
+  return h('div', {},
+    h('div', { class: 'top' }, h('h1', {}, 'Tasks'),
+      h('div', { class: 'seg' }, ['mine', 'all'].map((s) => h('button', { class: scope === s ? 'on' : '', onclick: () => { prefs.set('tasks.scope', s); route(); } }, s === 'mine' ? 'Mine' : 'Everyone'))),
+      h('button', { class: 'btn pri', onclick: async () => { if (await taskModal()) route(); } }, '+ New task')),
+    ts.length ? groups.map(([l, f]) => { const g = ts.filter(f); return g.length ? h('div', { class: 'tgroup' }, h('h3', {}, `${l} (${g.length})`), h('div', { class: 'card bd' }, g.map((t) => taskRow(t, route, true)))) : null; })
+      : h('div', { class: 'card empty' }, 'No open tasks. Nice.'));
+}
+
+/* ---------------- timeline ---------------- */
+async function timeline(obj, id) {
+  const wrap = h('div', { class: 'card' });
+  const ta = h('textarea', { placeholder: 'Add a note…', style: 'min-height:70px' });
+  async function draw() {
+    const acts = await q(sb.from('crm_activities').select('*').eq('entity_type', obj).eq('entity_id', id).order('created_at', { ascending: false }).limit(200));
+    list.replaceChildren(...acts.map((a) => {
+      const kv = a.type === 'form' ? Object.entries(a.meta || {}).filter(([k]) => !['form'].includes(k)).map(([k, v]) => `${k[0].toUpperCase() + k.slice(1)}: ${v}`).join(' · ') : '';
+      return h('li', {}, h('span', { class: 'ic ' + a.type }, ico(a.type)),
+        h('div', { style: 'min-width:0' },
+          h('div', { class: 'meta' }, h('b', { style: 'color:var(--ink);font-weight:600' }, { note: 'Note', form: (a.meta?.form || 'Website') + ' form', stage: 'Stage', task: 'Task', email: 'Email', call: 'Call', meeting: 'Meeting', system: 'Update' }[a.type] || a.type),
+            h('span', {}, (a.created_by ? memberName(a.created_by) : a.type === 'form' ? 'Website' : '') + ' · ' + fmtDT(a.created_at)),
+            a.type === 'note' && (a.created_by === S.me.id || isAdmin()) ? h('button', { class: 'icon-btn', 'aria-label': 'Delete note', onclick: async () => {
+              if (await confirmBox('Delete this note?', 'This can\'t be undone.')) { await q(sb.from('crm_activities').delete().eq('id', a.id)); draw(); }
+            } }, ico('trash')) : null),
+          h('div', { class: 'body' }, a.body || ''), kv ? h('div', { class: 'kv' }, kv) : null));
+    }));
+    if (!acts.length) list.append(h('li', { style: 'display:block', class: 'dim' }, 'No activity yet.'));
+  }
+  const list = h('ul', { class: 'tl' });
+  wrap.append(h('div', { class: 'hd' }, h('h3', {}, 'Activity')), h('div', { class: 'bd' },
+    h('div', { class: 'composer' }, ta, h('div', { class: 'row' }, h('button', { class: 'btn pri sm', onclick: async () => {
+      const v = ta.value.trim(); if (!v) return;
+      await q(sb.from('crm_activities').insert({ entity_type: obj, entity_id: id, type: 'note', body: v, created_by: S.me.id }));
+      ta.value = ''; draw();
+    } }, 'Save note'))), list));
+  await draw(); return wrap;
+}
+
+/* ---------------- settings ---------------- */
+async function viewSettings(tab, sub) {
+  const tabs = [['pipelines', 'Pipelines & stages'], ['properties', 'Properties'], ['team', 'Team'], ['forms', 'Website forms']];
+  let body;
+  if (tab === 'pipelines') body = settingsPipelines(sub || 'lead');
+  else if (tab === 'properties') body = settingsProps(sub || 'lead');
+  else if (tab === 'team') body = settingsTeam();
+  else body = settingsForms();
+  return h('div', {}, h('div', { class: 'top' }, h('h1', {}, 'Settings')),
+    h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#/settings/' + k, class: tab === k ? 'on' : '' }, l))), body);
+}
+const subTabs = (base, objs, cur) => h('div', { class: 'seg', style: 'margin-bottom:14px;flex-wrap:wrap;align-self:flex-start' }, objs.map((o) => h('button', { class: o === cur ? 'on' : '', onclick: () => (location.hash = `#/settings/${base}/${o}`) }, OBJ[o].many)));
+const reloadSettings = async () => { await loadSettings(); route(); };
+
+function settingsPipelines(obj) {
+  const box = h('div', { class: 'stack' });
+  box.append(subTabs('pipelines', ['lead', 'applicant', 'placement'], obj),
+    h('p', { class: 'subtle' }, 'Rename, recolour, reorder or add stages. "Won" and "Lost" stages count as closed. You can have more than one pipeline, for example one per service.'));
+  for (const p of pipelinesOf(obj)) {
+    const st = stagesOf(p.id);
+    const nameIn = h('input', { type: 'text', value: p.name, style: 'max-width:260px', onchange: async (e) => { await q(sb.from('crm_pipelines').update({ name: e.target.value.trim() || p.name }).eq('id', p.id)); toast('Saved'); loadSettings(); } });
+    const rows = st.map((s, i) => h('div', { class: 'srow' },
+      h('div', { class: 'moves' },
+        h('button', { class: 'icon-btn', 'aria-label': 'Move up', disabled: i === 0, onclick: () => swap(st, i, i - 1) }, '▲'),
+        h('button', { class: 'icon-btn', 'aria-label': 'Move down', disabled: i === st.length - 1, onclick: () => swap(st, i, i + 1) }, '▼')),
+      h('input', { type: 'text', value: s.name, 'aria-label': 'Stage name', onchange: (e) => upd(s, { name: e.target.value.trim() || s.name }) }),
+      h('input', { type: 'color', value: s.color, 'aria-label': 'Colour', onchange: (e) => upd(s, { color: e.target.value }) }),
+      (() => { const k = h('select', { 'aria-label': 'Type', onchange: (e) => upd(s, { kind: e.target.value }) }, [['open', 'Open'], ['won', 'Won / done'], ['lost', 'Lost / closed']].map(([v, l]) => h('option', { value: v }, l))); k.value = s.kind; return k; })(),
+      h('div', { class: 'act' }, h('button', { class: 'btn sm danger', onclick: () => delStage(s, st) }, 'Delete'))));
+    box.append(h('div', { class: 'card' },
+      h('div', { class: 'hd' }, nameIn, h('span', { style: 'margin-left:auto' }),
+        pipelinesOf(obj).length > 1 ? h('button', { class: 'btn sm danger', onclick: () => delPipeline(p) }, 'Delete pipeline') : null),
+      h('div', { class: 'bd' }, rows, h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: async () => {
+        await q(sb.from('crm_stages').insert({ pipeline_id: p.id, name: 'New stage', position: (st.at(-1)?.position ?? -1) + 1, color: '#9be8d9' })); reloadSettings();
+      } }, '+ Add stage'))));
+  }
+  box.append(h('div', {}, h('button', { class: 'btn', onclick: async () => {
+    const p = await q(sb.from('crm_pipelines').insert({ object: obj, name: 'New pipeline', position: pipelinesOf(obj).length }).select().single());
+    await q(sb.from('crm_stages').insert([{ pipeline_id: p.id, name: 'New', position: 0 }, { pipeline_id: p.id, name: 'Won', kind: 'won', color: '#1a8079', position: 1 }, { pipeline_id: p.id, name: 'Lost', kind: 'lost', color: '#b9a9a1', position: 2 }]));
+    reloadSettings();
+  } }, '+ Add pipeline')));
+  async function upd(s, patch) { await q(sb.from('crm_stages').update(patch).eq('id', s.id)); Object.assign(s, patch); toast('Saved'); }
+  async function swap(st, a, b) {
+    const arr = [...st]; [arr[a], arr[b]] = [arr[b], arr[a]];
+    await Promise.all(arr.map((s, i) => (s.position !== i ? q(sb.from('crm_stages').update({ position: i }).eq('id', s.id)) : null)));
+    reloadSettings();
+  }
+  async function delStage(s, st) {
+    const o = OBJ[obj];
+    const n = await q(sb.from(o.t).select('id', { count: 'exact', head: true }).eq('stage_id', s.id));
+    const others = st.filter((x) => x.id !== s.id);
+    if (!others.length) return toast('A pipeline needs at least one stage', 'err');
+    if (n) {
+      const sel = h('select', {}, others.map((x) => h('option', { value: x.id }, x.name)));
+      const ok = await modal(`Delete "${s.name}"?`, [h('p', { class: 'full', style: 'margin:0' }, `${n} ${n === 1 ? o.one.toLowerCase() + ' is' : o.many.toLowerCase() + ' are'} in this stage. Move them to:`), h('label', { class: 'f full' }, sel)],
+        [{ label: 'Cancel', value: false }, { label: 'Move and delete', cls: 'pri', value: true }]);
+      if (!ok) return;
+      await q(sb.from(o.t).update({ stage_id: sel.value }).eq('stage_id', s.id));
+    } else if (!(await confirmBox(`Delete "${s.name}"?`, 'The stage is empty.'))) return;
+    await q(sb.from('crm_stages').delete().eq('id', s.id)); reloadSettings();
+  }
+  async function delPipeline(p) {
+    const n = await q(sb.from(OBJ[obj].t).select('id', { count: 'exact', head: true }).eq('pipeline_id', p.id));
+    if (n) return toast(`Move the ${n} records out of "${p.name}" first`, 'err');
+    if (!(await confirmBox(`Delete the "${p.name}" pipeline?`, 'Its stages will be deleted too.'))) return;
+    await q(sb.from('crm_pipelines').delete().eq('id', p.id)); reloadSettings();
+  }
+  return box;
+}
+
+const FIELD_TYPES = [['text', 'Short text'], ['textarea', 'Long text'], ['number', 'Number'], ['currency', 'Money'], ['date', 'Date'], ['select', 'Dropdown'],
+  ['multiselect', 'Multiple choice'], ['checkbox', 'Yes / no'], ['email', 'Email'], ['phone', 'Phone'], ['url', 'Link']];
+function settingsProps(obj) {
+  const fs = customFields(obj);
+  const row = (f, i) => {
+    const opts = h('input', { type: 'text', placeholder: 'Options, separated by commas', value: (f.options || []).join(', '),
+      class: ['select', 'multiselect'].includes(f.type) ? '' : 'hide', onchange: (e) => upd(f, { options: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) }) });
+    const type = h('select', { onchange: (e) => { upd(f, { type: e.target.value }); opts.classList.toggle('hide', !['select', 'multiselect'].includes(e.target.value)); } }, FIELD_TYPES.map(([v, l]) => h('option', { value: v }, l)));
+    type.value = f.type;
+    return h('div', { class: 'frow' },
+      h('input', { type: 'text', value: f.label, 'aria-label': 'Label', onchange: (e) => upd(f, { label: e.target.value.trim() || f.label }) }),
+      type, h('div', {}, opts),
+      h('label', { class: 'cb', title: 'Show on board cards and in the list' }, h('input', { type: 'checkbox', checked: f.show_on_card, onchange: (e) => upd(f, { show_on_card: e.target.checked }) }), 'On cards'),
+      h('label', { class: 'cb' }, h('input', { type: 'checkbox', checked: f.required, onchange: (e) => upd(f, { required: e.target.checked }) }), 'Required'),
+      h('div', { style: 'display:flex;gap:2px' },
+        h('button', { class: 'icon-btn', 'aria-label': 'Move up', disabled: i === 0, onclick: () => swap(i, i - 1) }, '▲'),
+        h('button', { class: 'icon-btn', 'aria-label': 'Move down', disabled: i === fs.length - 1, onclick: () => swap(i, i + 1) }, '▼'),
+        h('button', { class: 'icon-btn', 'aria-label': 'Delete property', onclick: async () => {
+          if (!(await confirmBox(`Delete "${f.label}"?`, 'It will disappear from every record. Values already saved are kept and come back if you re-create a property with the same name.'))) return;
+          await q(sb.from('crm_fields').delete().eq('id', f.id)); reloadSettings();
+        } }, ico('trash'))));
+  };
+  async function upd(f, patch) { await q(sb.from('crm_fields').update(patch).eq('id', f.id)); Object.assign(f, patch); toast('Saved'); }
+  async function swap(a, b) {
+    const arr = [...fs]; [arr[a], arr[b]] = [arr[b], arr[a]];
+    await Promise.all(arr.map((f, i) => (f.position !== i ? q(sb.from('crm_fields').update({ position: i }).eq('id', f.id)) : null)));
+    reloadSettings();
+  }
+  const lab = h('input', { type: 'text', placeholder: 'New property name, e.g. "Preferred shift"' });
+  const typ = h('select', {}, FIELD_TYPES.map(([v, l]) => h('option', { value: v }, l)));
+  return h('div', {}, subTabs('properties', ['lead', 'applicant', 'placement', 'job', 'contact', 'company'], obj),
+    h('p', { class: 'subtle' }, `Extra details you track on each ${OBJ[obj].one.toLowerCase()}. Built-in fields (${OBJ[obj].core.map((d) => d.label).join(', ')}) are always there.`),
+    h('div', { class: 'card' }, h('div', { class: 'bd' }, fs.length ? fs.map(row) : h('span', { class: 'dim' }, 'No custom properties yet.'))),
+    h('div', { class: 'card', style: 'margin-top:14px' }, h('div', { class: 'bd', style: 'display:flex;gap:8px;flex-wrap:wrap' }, h('div', { style: 'flex:1;min-width:220px' }, lab), h('div', { style: 'width:170px' }, typ),
+      h('button', { class: 'btn pri', onclick: async () => {
+        const label = lab.value.trim(); if (!label) return toast('Name the property first', 'err');
+        let key = slug(label); const taken = new Set([...S.fields.filter((f) => f.object === obj).map((f) => f.key), ...OBJ[obj].core.map((d) => d.key)]);
+        for (let n = 2; taken.has(key); n++) key = slug(label) + '_' + n;
+        await q(sb.from('crm_fields').insert({ object: obj, key, label, type: typ.value, position: fs.length }));
+        toast('Property added'); reloadSettings();
+      } }, '+ Add property'))));
+}
+
+function settingsTeam() {
+  const roleSel = (m) => { const s = h('select', { style: 'width:auto', disabled: m.role === 'owner' && S.me.role !== 'owner', onchange: async (e) => { await q(sb.from('crm_members').update({ role: e.target.value }).eq('id', m.id)); reloadSettings(); } },
+    (S.me.role === 'owner' ? [['owner', 'Owner']] : m.role === 'owner' ? [['owner', 'Owner']] : []).concat([['admin', 'Admin'], ['member', 'Member']]).map(([v, l]) => h('option', { value: v }, l))); s.value = m.role; return s; };
+  const em = h('input', { type: 'email', placeholder: 'teammate@buhat.co' }), nm = h('input', { type: 'text', placeholder: 'Name' });
+  const rl = h('select', { style: 'width:auto' }, h('option', { value: 'member' }, 'Member'), h('option', { value: 'admin' }, 'Admin'));
+  return h('div', { class: 'stack' },
+    h('p', { class: 'subtle', style: 'margin:0' }, 'Members can see and edit all records. Admins can also change pipelines, properties and the team. To invite someone, add their email here, then send them the CRM link. They sign in with "Email me a sign-in link".'),
+    h('div', { class: 'card' }, h('div', { class: 'bd' }, S.members.map((m) => h('div', { class: 'task', style: 'align-items:center' },
+      h('span', { class: 'av' }, initials(m.name || m.email)),
+      h('div', { style: 'flex:1' }, h('div', { class: 'tt' }, m.name || m.email, m.id === S.me.id ? h('span', { class: 'dim' }, ' (you)') : '', !m.active ? h('span', { class: 'chip grey', style: 'margin-left:6px' }, 'No access') : ''), h('div', { class: 'tm' }, m.email)),
+      roleSel(m),
+      m.id !== S.me.id ? h('button', { class: 'btn sm', onclick: async () => { await q(sb.from('crm_members').update({ active: !m.active }).eq('id', m.id)); reloadSettings(); } }, m.active ? 'Remove access' : 'Restore access') : null)))),
+    h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Add a teammate')), h('div', { class: 'bd', style: 'display:flex;gap:8px;flex-wrap:wrap' },
+      h('div', { style: 'flex:1;min-width:180px' }, nm), h('div', { style: 'flex:1;min-width:200px' }, em), rl,
+      h('button', { class: 'btn pri', onclick: async () => {
+        const e = em.value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) return toast('Add a valid email', 'err');
+        try { await q(sb.from('crm_members').insert({ email: e, name: nm.value.trim() || null, role: rl.value })); }
+        catch (err) { if (err.code === '23505') toast('That email is already on the team', 'err'); return; }
+        toast('Added. Send them the link: ' + location.href.split('#')[0]); reloadSettings();
+      } }, 'Add'))));
+}
+function settingsForms() {
+  return h('div', { class: 'card' }, h('div', { class: 'bd' },
+    h('p', { style: 'margin-top:0' }, 'Two forms on buhat.co send straight into the CRM:'),
+    h('ul', {}, h('li', {}, h('b', {}, 'Hiring enquiry'), ' (the "Tell us who you need" form) creates a company, a contact and a lead in the first stage of your first Leads pipeline, plus a task to reply within a day.'),
+      h('li', {}, h('b', {}, 'Job application'), ' (the "Apply" form) creates an applicant in the first stage of your first Applicants pipeline, with their CV attached.')),
+    h('p', { class: 'dim', style: 'margin-bottom:0' }, 'To change which pipeline the forms use, move that pipeline to the top by renaming or deleting others. Spam protection: a hidden honeypot field and a limit of 3 submissions per email per hour.')));
+}
+
+/* ---------------- login ---------------- */
+function viewLogin(msg) {
+  const email = h('input', { type: 'email', placeholder: 'you@buhat.co', autocomplete: 'email', required: true });
+  const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' });
+  const out = h('p', { class: 'msg', role: 'status' }, msg || '');
+  const go = h('button', { class: 'btn pri', type: 'submit', style: 'justify-content:center' }, 'Sign in');
+  const redirect = location.href.split('#')[0];
+  app.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'card box' },
+    h('div', { class: 'brand' }, logo(30), 'buhat', h('small', {}, 'CRM')),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); if (!email.value) return;
+      if (!pw.value) { out.textContent = 'Enter your password, or use the sign-in link below.'; return; }
+      go.disabled = true; out.textContent = 'Signing in…';
+      const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
+      go.disabled = false;
+      if (error) out.textContent = error.message; else boot();
+    } }, h('label', { class: 'f' }, h('span', {}, 'Email'), email), h('label', { class: 'f' }, h('span', {}, 'Password'), pw), go,
+      h('div', { style: 'display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap' },
+        h('button', { type: 'button', class: 'linkbtn', onclick: async () => {
+          if (!email.value) { out.textContent = 'Type your email first.'; return; }
+          out.textContent = 'Sending…';
+          const { error } = await sb.auth.signInWithOtp({ email: email.value.trim(), options: { emailRedirectTo: redirect } });
+          out.textContent = error ? error.message : 'Check your inbox for a sign-in link.';
+        } }, 'Email me a sign-in link'),
+        h('button', { type: 'button', class: 'linkbtn', onclick: async () => {
+          if (!email.value) { out.textContent = 'Type your email first.'; return; }
+          const { error } = await sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: redirect });
+          out.textContent = error ? error.message : 'Check your inbox for a link to set a new password.';
+        } }, 'Forgot password?')), out))));
+}
+function viewSetPassword() {
+  const pw = h('input', { type: 'password', placeholder: 'New password (8+ characters)', autocomplete: 'new-password' });
+  const out = h('p', { class: 'msg' });
+  app.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'card box' }, h('div', { class: 'brand' }, logo(30), 'Set a password'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); if (pw.value.length < 8) { out.textContent = 'Use at least 8 characters.'; return; }
+      const { error } = await sb.auth.updateUser({ password: pw.value });
+      if (error) out.textContent = error.message; else { toast('Password saved'); boot(); }
+    } }, pw, h('button', { class: 'btn pri', type: 'submit' }, 'Save password'), out))));
+}
+
+/* ---------------- boot ---------------- */
+let recovering = false;
+sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { recovering = true; viewSetPassword(); } });
+async function boot() {
+  if (recovering) return;
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return viewLogin();
+  const { data: me, error } = await sb.rpc('crm_me');
+  if (error) return viewLogin('Could not check your access: ' + error.message);
+  if (!me?.id) {
+    await sb.auth.signOut();
+    return viewLogin(`${session.user.email} doesn't have access to the CRM. Ask the owner to add this email under Settings → Team.`);
+  }
+  S.me = me;
+  await loadSettings();
+  shell();
+  route();
+}
+boot();
