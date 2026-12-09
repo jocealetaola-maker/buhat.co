@@ -236,3 +236,35 @@ dl.props dd.none{color:var(--faint)}
 .mailview .row{display:flex;align-items:center;flex-wrap:wrap}
 .mailframe{width:100%;border:0;min-height:200px;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
 @media (max-width:860px){.mailwrap{grid-template-columns:1fr}.maillist{max-height:50vh}}
+/* automation */
+.phbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12.5px;margin:2px 0 4px}
+.phbar .chip{border:0;cursor:pointer;font-family:inherit}
+.stepcard .hd{gap:8px;flex-wrap:wrap}
+.stepcard .hd select{width:auto}
+.stepcard.delay{background:#fbf8f5}
+.condrow{display:grid;grid-template-columns:1.3fr auto 1fr 28px;gap:6px;align-items:center}
+label.chk{display:flex;gap:8px;align-items:center;font-size:13.5px}
+label.chk input{width:auto;margin:0}
+.enr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 9px;border:1px solid var(--line);border-radius:9px}
+.enr a{color:var(--ink);font-weight:550;text-decoration:none}
+details.run{padding:7px 9px;border:1px solid var(--line);border-radius:9px}
+details.run summary{cursor:pointer}
+details.run a{color:var(--ink);font-weight:550;text-decoration:none}
+.seqgrid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media (max-width:860px){.seqgrid{grid-template-columns:1fr}.condrow{grid-template-columns:1fr 1fr}}
+/* automation */
+.phbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12.5px;margin:2px 0 4px}
+.phbar .chip{border:0;cursor:pointer;font-family:inherit}
+.stepcard .hd{gap:8px;flex-wrap:wrap}
+.stepcard .hd select{width:auto}
+.stepcard.delay{background:#fbf8f5}
+.condrow{display:grid;grid-template-columns:1.3fr auto 1fr 28px;gap:6px;align-items:center}
+label.chk{display:flex;gap:8px;align-items:center;font-size:13.5px}
+label.chk input{width:auto;margin:0}
+.enr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 9px;border:1px solid var(--line);border-radius:9px}
+.enr a{color:var(--ink);font-weight:550;text-decoration:none}
+details.run{padding:7px 9px;border:1px solid var(--line);border-radius:9px}
+details.run summary{cursor:pointer}
+details.run a{color:var(--ink);font-weight:550;text-decoration:none}
+.seqgrid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media (max-width:860px){.seqgrid{grid-template-columns:1fr}.condrow{grid-template-columns:1fr 1fr}}

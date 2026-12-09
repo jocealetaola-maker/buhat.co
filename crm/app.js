@@ -39,6 +39,9 @@ const I = {
   stage: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  sequence: '<path d="M4 6h10M4 12h16M4 18h7"/>',
+  workflow: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   billing: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
@@ -340,7 +343,7 @@ async function editRecord(obj, row, presets = {}) {
 let mainEl;
 function shell() {
   const nav = [['home', 'Home', 'home'], ['leads', 'Leads', 'lead'], ['applicants', 'Applicants', 'applicant'], ['placements', 'Placements', 'placement'],
-    ['jobs', 'Jobs', 'job'], ['contacts', 'Contacts', 'contact'], ['companies', 'Companies', 'company'], ['inbox', 'Inbox', 'mail'], ['tasks', 'Tasks', 'task'], ['billing', 'Billing', 'billing']];
+    ['jobs', 'Jobs', 'job'], ['contacts', 'Contacts', 'contact'], ['companies', 'Companies', 'company'], ['inbox', 'Inbox', 'mail'], ['tasks', 'Tasks', 'task'], ['automation', 'Automation', 'bolt'], ['billing', 'Billing', 'billing']];
   mainEl = h('main', { class: 'main', id: 'main' });
   app.replaceChildren(h('div', { class: 'shell' },
     h('aside', { class: 'side' },
@@ -375,6 +378,7 @@ async function route() {
     else if (top === 'r' && OBJ[parts[1]] && parts[2]) view = await viewRecord(parts[1], parts[2]);
     else if (top === 'tasks') view = await viewTasks();
     else if (top === 'inbox') view = await viewInbox(parts[1], parts[2]);
+    else if (top === 'automation') { await loadSettingsCache(); view = await viewAutomation(parts[1], parts[2]); }
     else if (top === 'billing') view = await viewBilling(parts[1] || 'timesheets');
     else if (top === 'invoice' && parts[1]) view = await viewInvoice(parts[1]);
     else if (top === 'settings' && isAdmin()) view = await viewSettings(parts[1] || 'pipelines', parts[2]);
@@ -454,6 +458,14 @@ async function viewCollection(obj, mode) {
   const filtered = () => rows.filter((r) => (!term || o.search(r).toLowerCase().includes(term)) && (!ownerF || r.owner_id === ownerF));
   const cardFields = customFields(obj).filter((f) => f.show_on_card);
 
+  const canEnrol = ['lead', 'applicant', 'contact'].includes(obj) && mode === 'list';
+  const picked = new Set();
+  const enrolBtn = canEnrol ? h('button', { class: 'btn', onclick: async () => {
+    if (!picked.size) return toast('Tick the people to enrol first');
+    const items = [...picked].map((id) => byId[id]).filter(Boolean).map((r) => ({ type: obj, id: r.id, email: (obj === 'lead' ? r.contact?.email : r.email) || null }));
+    if (await enrolModal(items)) { picked.clear(); draw(); updPick(); }
+  } }, 'Enrol in sequence') : null;
+  function updPick() { if (enrolBtn) enrolBtn.textContent = picked.size ? `Enrol ${picked.size} in sequence` : 'Enrol in sequence'; }
   function draw() { holder.replaceChildren(mode === 'board' ? board() : list()); }
   function board() {
     const st = stagesOf(pid);
@@ -523,8 +535,11 @@ async function viewCollection(obj, mode) {
     const c = cols[sortI]; const key = c.s || c.v;
     vis.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
     return h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
-      h('thead', {}, h('tr', {}, cols.map((c, i) => h('th', { onclick: () => { if (sortI === i) sortDir *= -1; else { sortI = i; sortDir = 1; } draw(); } }, c.l, sortI === i ? (sortDir > 0 ? ' ↑' : ' ↓') : '')))),
-      h('tbody', {}, vis.map((r) => h('tr', { class: 'rw', onclick: () => (location.hash = recUrl(obj, r.id)) }, cols.map((c, i) => h('td', { class: i === 0 ? 't' : '' }, c.v(r) ?? '')))))));
+      h('thead', {}, h('tr', {}, canEnrol ? h('th', { style: 'width:34px;cursor:default' }, h('input', { type: 'checkbox', 'aria-label': 'Select all', checked: vis.length && vis.every((r) => picked.has(r.id)), onclick: (e) => { vis.forEach((r) => (e.target.checked ? picked.add(r.id) : picked.delete(r.id))); draw(); updPick(); } })) : null,
+        cols.map((c, i) => h('th', { onclick: () => { if (sortI === i) sortDir *= -1; else { sortI = i; sortDir = 1; } draw(); } }, c.l, sortI === i ? (sortDir > 0 ? ' ↑' : ' ↓') : '')))),
+      h('tbody', {}, vis.map((r) => h('tr', { class: 'rw', onclick: () => (location.hash = recUrl(obj, r.id)) },
+        canEnrol ? h('td', { onclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', 'aria-label': 'Select', checked: picked.has(r.id), onchange: (e) => { e.target.checked ? picked.add(r.id) : picked.delete(r.id); updPick(); } })) : null,
+        cols.map((c, i) => h('td', { class: i === 0 ? 't' : '' }, c.v(r) ?? '')))))));
   }
   function exportCsv() {
     const allCols = [...o.core.map((d) => ({ l: d.label, v: (r) => { const x = fieldDisplay(d, r[d.key], r); return x == null ? '' : typeof x === 'string' ? x : x.textContent; } })),
@@ -543,7 +558,7 @@ async function viewCollection(obj, mode) {
     h('div', { class: 'top' }, h('h1', {}, o.many), pipeSel,
       o.board ? h('div', { class: 'seg' }, h('button', { class: mode === 'board' ? 'on' : '', onclick: () => (location.hash = `#/${o.route}/board`) }, 'Board'),
         h('button', { class: mode === 'list' ? 'on' : '', onclick: () => (location.hash = `#/${o.route}/list`) }, 'List')) : null,
-      search, ownerSel, h('button', { class: 'btn', onclick: exportCsv, title: 'Download as a spreadsheet' }, 'Export'),
+      search, ownerSel, enrolBtn, h('button', { class: 'btn', onclick: exportCsv, title: 'Download as a spreadsheet' }, 'Export'),
       h('button', { class: 'btn pri', onclick: async () => { const r = await editRecord(obj, null, o.board && mode === 'board' ? { pipeline_id: pid } : {}); if (r) location.hash = recUrl(obj, r.id); } }, '+ New ' + o.one.toLowerCase())),
     holder);
 }
@@ -592,7 +607,7 @@ async function viewRecord(obj, id) {
   if (obj === 'contact') left.append(portalCard(r));
   left.append(...(await associations(obj, r, reload)));
 
-  const right = h('div', { class: 'stack' }, await tasksCard(obj, id), await emailsCard(obj, r), await timeline(obj, id));
+  const right = h('div', { class: 'stack' }, await tasksCard(obj, id), await sequencesCard(obj, r), await emailsCard(obj, r), await timeline(obj, id));
   return h('div', {}, h('div', { class: 'crumbs' }, h('a', { href: '#/' + o.route }, '← ' + o.many)), hd, stageBar, h('div', { class: 'grid2' }, left, right));
 }
 
@@ -743,7 +758,7 @@ async function timeline(obj, id) {
       const kv = a.type === 'form' ? Object.entries(a.meta || {}).filter(([k]) => !['form'].includes(k)).map(([k, v]) => `${k[0].toUpperCase() + k.slice(1)}: ${v}`).join(' · ') : '';
       return h('li', {}, h('span', { class: 'ic ' + a.type }, ico(a.type)),
         h('div', { style: 'min-width:0' },
-          h('div', { class: 'meta' }, h('b', { style: 'color:var(--ink);font-weight:600' }, { note: 'Note', form: (a.meta?.form || 'Website') + ' form', stage: 'Stage', task: 'Task', email: 'Email', call: 'Call', meeting: 'Meeting', system: 'Update' }[a.type] || a.type),
+          h('div', { class: 'meta' }, h('b', { style: 'color:var(--ink);font-weight:600' }, { note: 'Note', form: (a.meta?.form || 'Website') + ' form', stage: 'Stage', task: 'Task', email: 'Email', call: 'Call', meeting: 'Meeting', system: 'Update', sequence: 'Sequence', workflow: 'Workflow' }[a.type] || a.type),
             h('span', {}, (a.created_by ? memberName(a.created_by) : a.type === 'form' ? 'Website' : '') + ' · ' + fmtDT(a.created_at)),
             a.type === 'note' && (a.created_by === S.me.id || isAdmin()) ? h('button', { class: 'icon-btn', 'aria-label': 'Delete note', onclick: async () => {
               if (await confirmBox('Delete this note?', 'This can\'t be undone.')) { await q(sb.from('crm_activities').delete().eq('id', a.id)); draw(); }
@@ -1203,6 +1218,298 @@ async function settingsEmail() {
           h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox('Disconnect Zoho?', 'The CRM stops getting new mail and can\'t send. Emails already in the CRM stay.', 'Disconnect'))) return; await mailFn('disconnect'); route(); } }, 'Disconnect')))
       : h('div', {}, h('p', { style: 'margin-top:0' }, 'Connect your Zoho mailbox to read and reply to email here. Every email is linked to the matching contact or applicant automatically.'), connect))),
     h('div', { class: 'card' }, h('div', { class: 'bd dim', style: 'font-size:13px' }, 'Everyone on the team can read the shared inbox. Attachments stay in Zoho for now.')));
+}
+
+/* ---------------- automation: sequences + workflows ---------------- */
+const SEQ_OBJ = [['lead', 'Leads'], ['applicant', 'Applicants'], ['contact', 'Contacts']];
+const WF_OBJ = [['lead', 'Leads'], ['applicant', 'Applicants'], ['contact', 'Contacts'], ['company', 'Companies'], ['placement', 'Placements'], ['job', 'Jobs']];
+const PLACEHOLDERS = ['first_name', 'last_name', 'full_name', 'company', 'role', 'sender_name'];
+const TZS = ['Europe/London', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Toronto', 'America/Vancouver', 'Australia/Sydney', 'Australia/Perth', 'Asia/Manila'];
+const ENR_STATUS = { active: ['Active', ''], paused: ['Paused', 'grey'], finished: ['Finished', 'grey'], stopped: ['Stopped', 'peach'] };
+const RUN_STATUS = { running: ['Running', 'peach'], done: ['Done', ''], failed: ['Failed', 'peach'], stopped: ['Stopped', 'grey'] };
+const sel = (opts, value, attrs = {}) => { const s = h('select', attrs, opts.map(([v, l]) => h('option', { value: v }, l))); if (value != null) s.value = value; return s; };
+const fieldOptions = (obj) => [...(OBJ[obj]?.core || []).filter((d) => d.type !== 'ref' || d.key === 'company_id').map((d) => [d.key, d.label]),
+  ...(OBJ[obj]?.board ? [['stage_id', 'Stage']] : []), ...customFields(obj).map((f) => ['props.' + f.key, f.label])];
+const stageOptions = (obj) => pipelinesOf(obj).flatMap((p) => stagesOf(p.id).map((s) => [s.id, (pipelinesOf(obj).length > 1 ? p.name + ' · ' : '') + s.name]));
+let lastFocus = null;
+function phBar() {
+  return h('div', { class: 'phbar' }, h('span', { class: 'dim' }, 'Insert:'), PLACEHOLDERS.map((p) => h('button', { type: 'button', class: 'chip', onmousedown: (e) => {
+    e.preventDefault(); const t = lastFocus; if (!t) return toast('Click into a subject or message first');
+    const s = t.selectionStart ?? t.value.length; t.value = t.value.slice(0, s) + '{' + p + '}' + t.value.slice(t.selectionEnd ?? s); t.focus(); t.selectionStart = t.selectionEnd = s + p.length + 2; t.dispatchEvent(new Event('input'));
+  } }, '{' + p + '}')));
+}
+const track = (el) => { el.addEventListener('focus', () => (lastFocus = el)); return el; };
+
+async function viewAutomation(tab, id) {
+  if (tab === 'sequence' && id) return seqEditor(id);
+  if (tab === 'workflow' && id) return wfEditor(id);
+  const tabs = h('div', { class: 'tabs' }, [['sequences', 'Sequences'], ['workflows', 'Workflows']].map(([k, l]) => h('a', { href: '#/automation/' + k, class: (tab || 'sequences') === k ? 'on' : '' }, l)));
+  if (tab === 'workflows') {
+    const [wfs, runs] = await Promise.all([q(sb.from('crm_workflows').select('*').order('created_at')), q(sb.from('crm_workflow_runs').select('workflow_id,status').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()))]);
+    return h('div', {}, h('div', { class: 'top' }, h('h1', {}, 'Automation'), isAdmin() ? h('button', { class: 'btn pri', onclick: () => (location.hash = '#/automation/workflow/new') }, '+ New workflow') : null), tabs,
+      h('p', { class: 'subtle', style: 'margin-top:0' }, 'Workflows do things for you when something happens: a new enquiry, a stage change, a reply, an overdue invoice. They run within 5 minutes.'),
+      wfs.length ? h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Workflow'), h('th', {}, 'Records'), h('th', {}, 'When'), h('th', {}, 'Runs (30 days)'), h('th', {}, 'Status'))),
+        h('tbody', {}, wfs.map((w) => h('tr', { class: 'rw', onclick: () => (location.hash = '#/automation/workflow/' + w.id) }, h('td', {}, h('b', {}, w.name)), h('td', {}, OBJ[w.object]?.many || w.object),
+          h('td', { class: 'dim' }, triggerLabel(w)), h('td', {}, runs.filter((r) => r.workflow_id === w.id).length), h('td', {}, h('span', { class: 'chip ' + (w.active ? '' : 'grey') }, w.active ? 'On' : 'Off')))))))
+        : h('div', { class: 'card' }, h('div', { class: 'empty' }, 'No workflows yet. ', isAdmin() ? h('a', { href: '#/automation/workflow/new' }, 'Create your first one') : '')));
+  }
+  const [seqs, steps, enr] = await Promise.all([q(sb.from('crm_sequences').select('*').order('created_at')), q(sb.from('crm_sequence_steps').select('sequence_id')), q(sb.from('crm_enrollments').select('sequence_id,status'))]);
+  return h('div', {}, h('div', { class: 'top' }, h('h1', {}, 'Automation'), h('button', { class: 'btn pri', onclick: () => (location.hash = '#/automation/sequence/new') }, '+ New sequence')), tabs,
+    h('p', { class: 'subtle', style: 'margin-top:0' }, 'Sequences send a series of emails and create follow-up tasks, spaced out over days, until the person replies.'),
+    seqs.length ? h('div', { class: 'card' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Sequence'), h('th', {}, 'For'), h('th', {}, 'Steps'), h('th', {}, 'Active'), h('th', {}, 'Finished'), h('th', {}, 'Status'))),
+      h('tbody', {}, seqs.map((s) => { const e = enr.filter((x) => x.sequence_id === s.id); return h('tr', { class: 'rw', onclick: () => (location.hash = '#/automation/sequence/' + s.id) },
+        h('td', {}, h('b', {}, s.name), h('div', { class: 'dim', style: 'font-size:12px' }, 'From ' + (s.from_email || 'your main address'))), h('td', {}, OBJ[s.object].many), h('td', {}, steps.filter((x) => x.sequence_id === s.id).length),
+        h('td', {}, e.filter((x) => x.status === 'active').length), h('td', {}, e.filter((x) => ['finished', 'stopped'].includes(x.status)).length),
+        h('td', {}, h('span', { class: 'chip ' + (s.active ? '' : 'grey') }, s.active ? 'On' : 'Paused'))); }))))
+      : h('div', { class: 'card' }, h('div', { class: 'empty' }, 'No sequences yet. ', h('a', { href: '#/automation/sequence/new' }, 'Create your first one'))));
+}
+
+/* ---- sequence editor ---- */
+async function seqEditor(id) {
+  const isNew = id === 'new';
+  const st = MAIL.status || (await loadMailStatus());
+  const seq = isNew ? { name: '', object: 'lead', from_email: st?.send_as?.[0]?.email || null, active: true, settings: { stop_on_reply: true, stop_stage_ids: [], weekdays_only: true, start_hour: 9, end_hour: 17, timezone: 'Europe/London', use_recipient_tz: true } } : await q(sb.from('crm_sequences').select('*').eq('id', id).single());
+  let steps = isNew ? [{ kind: 'email', delay_days: 0, subject: '', body: 'Hi {first_name},\n\n', same_thread: true }, { kind: 'email', delay_days: 3, subject: '', body: 'Hi {first_name},\n\nJust following up on my last email.\n\n', same_thread: true }, { kind: 'task', delay_days: 2, subject: 'Call {full_name}', body: '' }]
+    : await q(sb.from('crm_sequence_steps').select('*').eq('sequence_id', id).order('position'));
+  const removed = [];
+  const S0 = { stop_on_reply: true, stop_stage_ids: [], weekdays_only: true, start_hour: 9, end_hour: 17, timezone: 'Europe/London', use_recipient_tz: true, ...(seq.settings || {}) };
+  const name = h('input', { type: 'text', value: seq.name, placeholder: 'e.g. New enquiry follow-up' });
+  const obj = sel(SEQ_OBJ, seq.object);
+  const fromOpts = (st?.send_as || []).map((a) => [a.email, a.email]);
+  if (seq.from_email && !fromOpts.some((o) => o[0] === seq.from_email)) fromOpts.push([seq.from_email, seq.from_email + ' (not connected)']);
+  const from = sel(fromOpts.length ? fromOpts : [['', 'Connect Zoho first']], seq.from_email || '');
+  const active = h('input', { type: 'checkbox', checked: seq.active, style: 'width:auto' });
+  const onReply = h('input', { type: 'checkbox', checked: S0.stop_on_reply !== false, style: 'width:auto' });
+  const onMeeting = h('input', { type: 'checkbox', checked: !!S0.stop_on_meeting, style: 'width:auto' });
+  const weekdays = h('input', { type: 'checkbox', checked: S0.weekdays_only !== false, style: 'width:auto' });
+  const hours = Array.from({ length: 24 }, (_, i) => [String(i), String(i).padStart(2, '0') + ':00']);
+  const startH = sel(hours, String(S0.start_hour)), endH = sel(hours, String(S0.end_hour));
+  const tz = sel(TZS.map((t) => [t, t.replace('_', ' ')]), S0.timezone);
+  const useRecTz = h('input', { type: 'checkbox', checked: S0.use_recipient_tz !== false, style: 'width:auto' });
+  const stopStages = h('div', { class: 'checks' });
+  const drawStops = () => stopStages.replaceChildren(...stageOptions(obj.value).map(([v, l]) => h('label', {}, h('input', { type: 'checkbox', value: v, checked: (S0.stop_stage_ids || []).includes(v) }), l)));
+  obj.addEventListener('change', drawStops); drawStops();
+  const stepsEl = h('div', { class: 'stack' });
+  function drawSteps() {
+    let day = 0;
+    stepsEl.replaceChildren(...steps.map((s, i) => {
+      day += Number(s.delay_days || 0);
+      const kind = sel([['email', 'Email'], ['task', 'Task (call, follow-up)'], ['linkedin', 'LinkedIn reminder']], s.kind, { style: 'width:auto', onchange: (e) => { s.kind = e.target.value; drawSteps(); } });
+      const delay = h('input', { type: 'number', min: '0', step: '1', value: s.delay_days ?? 0, style: 'width:70px', oninput: (e) => { s.delay_days = Number(e.target.value) || 0; } , onchange: drawSteps });
+      const subj = track(h('input', { type: 'text', value: s.subject || '', placeholder: s.kind === 'email' ? (i ? 'Leave empty to reply in the same thread' : 'Subject') : 'Task title, e.g. Call {full_name}', oninput: (e) => (s.subject = e.target.value) }));
+      const body = track(h('textarea', { style: 'min-height:' + (s.kind === 'email' ? 150 : 60) + 'px', placeholder: s.kind === 'email' ? 'Message' : 'Notes (optional)', oninput: (e) => (s.body = e.target.value) })); body.value = s.body || '';
+      const move = (d) => { const j = i + d; if (j < 0 || j >= steps.length) return; [steps[i], steps[j]] = [steps[j], steps[i]]; drawSteps(); };
+      return h('div', { class: 'card stepcard' }, h('div', { class: 'hd' }, h('h3', {}, `Step ${i + 1} · day ${day}`), kind,
+        h('span', { class: 'dim', style: 'font-size:12.5px;display:flex;gap:6px;align-items:center' }, 'wait', delay, i ? 'days after step ' + i : 'days after enrolling'),
+        h('span', { style: 'margin-left:auto;display:flex;gap:4px' }, h('button', { class: 'icon-btn', 'aria-label': 'Move up', onclick: () => move(-1) }, ico('up')), h('button', { class: 'icon-btn', 'aria-label': 'Move down', onclick: () => move(1) }, ico('down')),
+          h('button', { class: 'icon-btn', 'aria-label': 'Delete step', onclick: () => { if (s.id) removed.push(s.id); steps.splice(i, 1); drawSteps(); } }, ico('trash')))),
+        h('div', { class: 'bd stack', style: 'gap:8px' }, subj, body));
+    }), h('div', { class: 'row', style: 'display:flex;gap:8px' }, h('button', { class: 'btn sm', onclick: () => { steps.push({ kind: 'email', delay_days: 3, subject: '', body: 'Hi {first_name},\n\n', same_thread: true }); drawSteps(); } }, '+ Email'),
+      h('button', { class: 'btn sm', onclick: () => { steps.push({ kind: 'task', delay_days: 1, subject: 'Call {full_name}', body: '' }); drawSteps(); } }, '+ Task'),
+      h('button', { class: 'btn sm', onclick: () => { steps.push({ kind: 'linkedin', delay_days: 1, subject: 'Connect with {full_name}', body: '' }); drawSteps(); } }, '+ LinkedIn reminder')));
+  }
+  drawSteps();
+  async function save() {
+    if (!name.value.trim()) return toast('Give the sequence a name', 'err');
+    if (!steps.length) return toast('Add at least one step', 'err');
+    if (steps[0].kind === 'email' && !steps[0].subject?.trim()) return toast('The first email needs a subject', 'err');
+    const settings = { stop_on_reply: onReply.checked, stop_on_meeting: onMeeting.checked, stop_stage_ids: [...stopStages.querySelectorAll('input:checked')].map((i) => i.value),
+      weekdays_only: weekdays.checked, start_hour: Number(startH.value), end_hour: Number(endH.value), timezone: tz.value, use_recipient_tz: useRecTz.checked };
+    if (settings.end_hour <= settings.start_hour) return toast('The sending window must end after it starts', 'err');
+    const row = { name: name.value.trim(), object: obj.value, from_email: from.value || null, active: active.checked, settings };
+    const saved = isNew ? await q(sb.from('crm_sequences').insert({ ...row, created_by: S.me.id }).select().single()) : (await q(sb.from('crm_sequences').update(row).eq('id', id).select().single()));
+    if (removed.length) await q(sb.from('crm_sequence_steps').delete().in('id', removed));
+    for (const [i, s] of steps.entries()) {
+      const r = { sequence_id: saved.id, position: i, kind: s.kind, delay_days: Number(s.delay_days) || 0, subject: s.subject || null, body: s.body || null, same_thread: s.same_thread !== false };
+      if (s.id) await q(sb.from('crm_sequence_steps').update(r).eq('id', s.id)); else s.id = (await q(sb.from('crm_sequence_steps').insert(r).select('id').single())).id;
+    }
+    removed.length = 0; toast('Saved');
+    if (isNew) location.hash = '#/automation/sequence/' + saved.id; else route();
+  }
+  const enrolled = isNew ? [] : await q(sb.from('crm_enrollments').select('*').eq('sequence_id', id).order('created_at', { ascending: false }).limit(200));
+  const titles = new Map();
+  await Promise.all(enrolled.map(async (e) => titles.set(e.id, await fetchTitle(e.entity_type, e.entity_id).catch(() => ''))));
+  const limit = Number(SETTINGS_CACHE.data?.seq_daily_limit) || 30;
+  return h('div', {}, h('div', { class: 'crumbs' }, h('a', { href: '#/automation/sequences' }, '← Sequences')),
+    h('div', { class: 'top' }, h('h1', {}, isNew ? 'New sequence' : seq.name),
+      !isNew ? h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox('Delete this sequence?', 'Everyone in it stops getting its emails. This can\'t be undone.'))) return; await q(sb.from('crm_sequences').delete().eq('id', id)); location.hash = '#/automation/sequences'; } }, 'Delete') : null,
+      h('button', { class: 'btn pri', onclick: save }, 'Save')),
+    h('div', { class: 'grid2 seqgrid' },
+      h('div', { class: 'stack' },
+        h('div', { class: 'card' }, h('div', { class: 'bd formgrid2' },
+          h('label', { class: 'f full' }, h('span', {}, 'Name'), name), h('label', { class: 'f' }, h('span', {}, 'For'), obj), h('label', { class: 'f' }, h('span', {}, 'Send from'), from),
+          h('label', { class: 'f full', style: 'display:flex;gap:8px;align-items:center' }, active, h('span', {}, 'Sequence is on (turn off to pause all sending)')))),
+        phBar(), stepsEl),
+      h('div', { class: 'stack' },
+        h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Stop the sequence when')), h('div', { class: 'bd stack', style: 'gap:8px' },
+          h('label', { class: 'chk' }, onReply, 'They reply to any email'), h('label', { class: 'chk' }, onMeeting, 'A meeting is logged on their record'),
+          h('div', {}, h('div', { class: 'dim', style: 'font-size:12.5px;margin-bottom:4px' }, 'Their record moves to one of these stages:'), stopStages))),
+        h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'When to send emails')), h('div', { class: 'bd stack', style: 'gap:8px' },
+          h('div', { style: 'display:flex;gap:8px;align-items:center' }, 'Between', startH, 'and', endH),
+          h('label', { class: 'chk' }, weekdays, 'Weekdays only'), h('label', { class: 'chk' }, useRecTz, 'Use their time zone (from their country)'),
+          h('label', { class: 'f' }, h('span', {}, 'Otherwise use'), tz),
+          h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, `Each mailbox sends at most ${limit} automated emails a day. `, isAdmin() ? h('a', { href: '#', onclick: async (e) => { e.preventDefault(); const v = prompt('Daily limit per mailbox', String(limit)); if (!v || !(Number(v) > 0)) return; await q(sb.from('crm_settings').update({ data: { ...SETTINGS_CACHE.data, seq_daily_limit: Number(v) } }).eq('id', 1)); SETTINGS_CACHE.data = null; await loadSettingsCache(); route(); } }, 'Change') : null))),
+        !isNew ? h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, `Enrolled (${enrolled.filter((e) => e.status === 'active').length} active)`)),
+          h('div', { class: 'bd' }, enrolled.length ? h('div', { class: 'assoc' }, enrolled.map((e) => h('div', { class: 'enr' },
+            h('a', { href: recUrl(e.entity_type, e.entity_id) }, titles.get(e.id) || OBJ[e.entity_type].one), chipFor(ENR_STATUS, e.status),
+            h('span', { class: 'dim', style: 'font-size:12px' }, e.status === 'active' ? `Step ${e.step_index + 1} of ${steps.length} · ${fmtDT(e.next_at)}` : e.stop_reason || (e.finished_at ? fmtDate(e.finished_at) : '')),
+            e.last_error ? h('span', { style: 'color:var(--red);font-size:12px' }, e.last_error) : null,
+            ['active', 'paused'].includes(e.status) ? h('span', { style: 'margin-left:auto;display:flex;gap:4px' },
+              h('button', { class: 'btn sm ghost', onclick: async () => { await q(sb.from('crm_enrollments').update({ status: e.status === 'active' ? 'paused' : 'active', next_at: new Date().toISOString() }).eq('id', e.id)); route(); } }, e.status === 'active' ? 'Pause' : 'Resume'),
+              h('button', { class: 'btn sm ghost', onclick: async () => { await q(sb.from('crm_enrollments').update({ status: 'stopped', stop_reason: 'Removed by ' + (S.me.name || S.me.email), finished_at: new Date().toISOString() }).eq('id', e.id)); route(); } }, 'Remove')) : null)))
+            : h('span', { class: 'dim' }, 'Nobody yet. Enrol people from their record page, or tick them in a list and choose "Enrol in sequence".'))) : null)));
+}
+const SETTINGS_CACHE = { data: null };
+async function loadSettingsCache() { if (!SETTINGS_CACHE.data) { const r = await sb.from('crm_settings').select('data').eq('id', 1).maybeSingle(); SETTINGS_CACHE.data = r.data?.data || {}; } return SETTINGS_CACHE.data; }
+
+async function enrolModal(items) { // items: [{type,id,email,title}]
+  const type = items[0].type;
+  const seqs = (await q(sb.from('crm_sequences').select('id,name,object,active').eq('object', type).order('name')));
+  if (!seqs.length) { toast(`Create a sequence for ${OBJ[type].many.toLowerCase()} first (Automation → Sequences)`, 'err'); return false; }
+  const s = sel(seqs.map((x) => [x.id, x.name + (x.active ? '' : ' (paused)')]));
+  const noEmail = items.filter((i) => !i.email);
+  return modal(items.length > 1 ? `Enrol ${items.length} ${OBJ[type].many.toLowerCase()}` : 'Enrol in a sequence', [h('label', { class: 'f full' }, h('span', {}, 'Sequence'), s),
+    noEmail.length ? h('p', { class: 'full dim', style: 'margin:0' }, `${noEmail.length} without an email address will only get task steps.`) : null,
+    h('p', { class: 'full dim', style: 'margin:0;font-size:12.5px' }, 'The first step goes out within 5 minutes (inside the sending hours).')],
+  [{ label: 'Cancel', value: false }, { label: 'Enrol', cls: 'pri', run: async () => {
+    const first = await q(sb.from('crm_sequence_steps').select('delay_days').eq('sequence_id', s.value).order('position').limit(1));
+    const next = new Date(Date.now() + Number(first[0]?.delay_days || 0) * 864e5).toISOString();
+    let ok = 0, dup = 0;
+    for (const it of items) {
+      const { error } = await sb.from('crm_enrollments').insert({ sequence_id: s.value, entity_type: it.type, entity_id: it.id, email: it.email || null, next_at: next, enrolled_by: S.me.id });
+      if (error) { if (error.code === '23505') dup++; else { toast(error.message, 'err'); return false; } }
+      else { ok++; await sb.from('crm_activities').insert({ entity_type: it.type, entity_id: it.id, type: 'sequence', body: `Enrolled in sequence "${seqs.find((x) => x.id === s.value).name}"`, created_by: S.me.id }); }
+    }
+    toast(`Enrolled ${ok}` + (dup ? `, ${dup} already in it` : '')); return true;
+  } }]);
+}
+async function recEmailFor(obj, r) { return (await recordEmails(obj, r))[0] || null; }
+async function sequencesCard(obj, r) {
+  if (!['lead', 'applicant', 'contact'].includes(obj)) return null;
+  const [enr, wfs] = await Promise.all([q(sb.from('crm_enrollments').select('*,sequence:crm_sequences(name)').eq('entity_type', obj).eq('entity_id', r.id).order('created_at', { ascending: false }).limit(20)),
+    q(sb.from('crm_workflows').select('id,name').eq('object', obj).eq('active', true).filter('trigger->>type', 'eq', 'manual'))]);
+  const run = wfs.length ? sel([['', 'Run a workflow…'], ...wfs.map((w) => [w.id, w.name])], '', { style: 'width:auto', onchange: async (e) => { if (!e.target.value) return; await q(sb.rpc('crm_run_workflow', { p_workflow: e.target.value, p_entity_type: obj, p_entity: r.id })); toast('Queued. It runs within 5 minutes.'); e.target.value = ''; } }) : null;
+  return h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Sequences'), run,
+    h('button', { class: 'btn sm', onclick: async () => { if (await enrolModal([{ type: obj, id: r.id, email: await recEmailFor(obj, r), title: OBJ[obj].title(r) }])) route(); } }, 'Enrol')),
+    h('div', { class: 'bd' }, enr.length ? h('div', { class: 'assoc' }, enr.map((e) => h('div', { class: 'enr' }, h('a', { href: '#/automation/sequence/' + e.sequence_id }, e.sequence?.name || 'Sequence'), chipFor(ENR_STATUS, e.status),
+      h('span', { class: 'dim', style: 'font-size:12px' }, e.status === 'active' ? 'Next step ' + fmtDT(e.next_at) : e.stop_reason || ''),
+      ['active', 'paused'].includes(e.status) ? h('button', { class: 'btn sm ghost', style: 'margin-left:auto', onclick: async () => { await q(sb.from('crm_enrollments').update({ status: 'stopped', stop_reason: 'Removed by ' + (S.me.name || S.me.email), finished_at: new Date().toISOString() }).eq('id', e.id)); route(); } }, 'Remove') : null)))
+      : h('span', { class: 'dim' }, 'Not in any sequence.')));
+}
+
+/* ---- workflow editor ---- */
+const TRIGGERS = [
+  ['created', 'A record is created', null], ['stage', 'The stage changes', ['lead', 'applicant', 'placement']], ['property', 'A property changes', null],
+  ['form', 'A website form is submitted', ['lead', 'applicant', 'contact']], ['email_in', 'They send us an email', ['lead', 'applicant', 'contact']], ['email_out', 'We send them an email', ['lead', 'applicant', 'contact']],
+  ['task_done', 'A task on the record is completed', null], ['timesheet_approved', 'A client approves a timesheet', ['placement']], ['invoice_overdue', 'A client invoice becomes overdue', ['company']],
+  ['manual', 'I run it by hand from the record', null]];
+const ACTIONS = [['send_email', 'Send an email'], ['create_task', 'Create a task'], ['enroll', 'Enrol in a sequence'], ['unenroll', 'Remove from sequences'], ['set_stage', 'Move to a stage'],
+  ['set_property', 'Set a property'], ['set_owner', 'Change the owner'], ['notify', 'Notify a teammate by email'], ['add_note', 'Add a note'], ['delay', 'Wait'], ['if', 'Continue only if…']];
+const OPS = [['is', 'is'], ['is_not', 'is not'], ['contains', 'contains'], ['not_contains', 'does not contain'], ['empty', 'is empty'], ['not_empty', 'is not empty'], ['gt', 'is more than'], ['lt', 'is less than']];
+function triggerLabel(w) {
+  const t = w.trigger || {}; const base = TRIGGERS.find((x) => x[0] === t.type)?.[1] || t.type;
+  if (t.type === 'stage' && t.stage_id) return 'Moves to ' + (stageById(t.stage_id)?.name || 'a stage');
+  if (t.type === 'property' && t.field) return (fieldOptions(w.object).find((f) => f[0] === t.field)?.[1] || t.field) + ' changes' + (t.value ? ' to ' + t.value : '');
+  if (t.type === 'form' && t.form) return t.form + ' form';
+  return base;
+}
+function condRows(obj, conds) {
+  const wrap = h('div', { class: 'stack', style: 'gap:6px' });
+  const draw = () => wrap.replaceChildren(...conds.map((c, i) => {
+    const f = sel(fieldOptions(obj).map(([v, l]) => [v, l]), c.field || fieldOptions(obj)[0]?.[0], { onchange: (e) => { c.field = e.target.value; draw(); } }); c.field = f.value;
+    const op = sel(OPS, c.op || 'is', { style: 'width:auto', onchange: (e) => { c.op = e.target.value; draw(); } }); c.op = op.value;
+    const stageVal = c.field === 'stage_id' ? sel([['', '—'], ...stageOptions(obj)], c.value || '', { onchange: (e) => (c.value = e.target.value) }) : null;
+    const val = ['empty', 'not_empty'].includes(c.op) ? null : stageVal || h('input', { type: 'text', value: c.value ?? '', placeholder: 'value', oninput: (e) => (c.value = e.target.value) });
+    return h('div', { class: 'condrow' }, f, op, val, h('button', { class: 'icon-btn', 'aria-label': 'Remove condition', onclick: () => { conds.splice(i, 1); draw(); } }, ico('x')));
+  }), h('button', { class: 'btn sm ghost', style: 'align-self:flex-start', onclick: () => { conds.push({ op: 'is' }); draw(); } }, '+ Condition'));
+  draw(); return wrap;
+}
+async function wfEditor(id) {
+  if (!isAdmin()) return h('div', { class: 'empty' }, 'Only admins can change workflows.');
+  const isNew = id === 'new';
+  const wf = isNew ? { name: '', object: 'lead', trigger: { type: 'created' }, conditions: [], actions: [{ type: 'create_task', title: 'Reply to {full_name}', due_days: 0, assignee: 'owner' }], re_enroll: false, active: false }
+    : await q(sb.from('crm_workflows').select('*').eq('id', id).single());
+  const st = MAIL.status || (await loadMailStatus());
+  const [seqs, runs] = await Promise.all([q(sb.from('crm_sequences').select('id,name,object').order('name')), isNew ? [] : q(sb.from('crm_workflow_runs').select('*').eq('workflow_id', id).order('created_at', { ascending: false }).limit(30))]);
+  const name = h('input', { type: 'text', value: wf.name, placeholder: 'e.g. New enquiry: reply fast' });
+  const obj = sel(WF_OBJ, wf.object, { onchange: (e) => { wf.object = e.target.value; drawAll(); } });
+  const active = h('input', { type: 'checkbox', checked: wf.active, style: 'width:auto' });
+  const reEnroll = h('input', { type: 'checkbox', checked: wf.re_enroll, style: 'width:auto' });
+  const trigEl = h('div', { class: 'stack', style: 'gap:8px' }), condEl = h('div'), actEl = h('div', { class: 'stack' });
+  function drawTrigger() {
+    const t = wf.trigger;
+    const opts = TRIGGERS.filter(([, , objs]) => !objs || objs.includes(wf.object));
+    if (!opts.some((o) => o[0] === t.type)) t.type = 'created';
+    const typeSel = sel(opts.map(([v, l]) => [v, l]), t.type, { onchange: (e) => { wf.trigger = { type: e.target.value }; drawTrigger(); } });
+    let extra = null;
+    if (t.type === 'stage') extra = h('label', { class: 'f' }, h('span', {}, 'To stage'), sel([['', 'Any stage'], ...stageOptions(wf.object)], t.stage_id || '', { onchange: (e) => (t.stage_id = e.target.value || null) }));
+    if (t.type === 'property') { const f = sel(fieldOptions(wf.object), t.field || '', { onchange: (e) => (t.field = e.target.value) }); t.field = f.value;
+      extra = [h('label', { class: 'f' }, h('span', {}, 'Property'), f), h('label', { class: 'f' }, h('span', {}, 'Only when it becomes (optional)'), h('input', { type: 'text', value: t.value || '', oninput: (e) => (t.value = e.target.value) }))]; }
+    if (t.type === 'form') extra = h('label', { class: 'f' }, h('span', {}, 'Which form'), sel([['', 'Any form'], ['Hiring enquiry', 'Hiring enquiry'], ['Application', 'Job application']], t.form || '', { onchange: (e) => (t.form = e.target.value || null) }));
+    trigEl.replaceChildren(h('label', { class: 'f' }, h('span', {}, 'When'), typeSel), extra);
+  }
+  function actionForm(a, i) {
+    const inp = (k, ph, type = 'text') => { const el = track(h('input', { type, value: a[k] ?? '', placeholder: ph, oninput: (e) => (a[k] = type === 'number' ? Number(e.target.value) : e.target.value) })); return el; };
+    const area = (k, ph) => { const el = track(h('textarea', { placeholder: ph, style: 'min-height:110px', oninput: (e) => (a[k] = e.target.value) })); el.value = a[k] || ''; return el; };
+    const lab = (l, el) => h('label', { class: 'f' }, h('span', {}, l), el);
+    const members = [['owner', 'Record owner'], ...S.members.filter((m) => m.active).map((m) => [m.id, m.name || m.email])];
+    switch (a.type) {
+      case 'send_email': return [lab('From', sel((st?.send_as || []).map((x) => [x.email, x.email]), a.from || st?.send_as?.[0]?.email, { onchange: (e) => (a.from = e.target.value) })),
+        lab('To', sel([['record', 'The person on the record'], ['owner', 'The record owner']], a.to || 'record', { onchange: (e) => (a.to = e.target.value) })), lab('Subject', inp('subject', 'Subject')), lab('Message', area('body', 'Hi {first_name},'))];
+      case 'notify': return [lab('Who', sel(members, a.member_id || 'owner', { onchange: (e) => (a.member_id = e.target.value) })), lab('Subject', inp('subject', 'e.g. New enquiry from {company}')), lab('Message', area('body', 'A link to the record is added automatically.'))];
+      case 'create_task': return [lab('Title', inp('title', 'e.g. Call {full_name}')), lab('Due in (days)', inp('due_days', '0', 'number')), lab('Assign to', sel(members, a.assignee || 'owner', { onchange: (e) => (a.assignee = e.target.value) })), lab('Notes', area('notes', 'Optional'))];
+      case 'enroll': return [lab('Sequence', sel([['', 'Choose…'], ...seqs.map((s) => [s.id, `${s.name} (${OBJ[s.object].many.toLowerCase()})`])], a.sequence_id || '', { onchange: (e) => (a.sequence_id = e.target.value) }))];
+      case 'unenroll': return [lab('From', sel([['', 'All sequences'], ...seqs.map((s) => [s.id, s.name])], a.sequence_id || '', { onchange: (e) => (a.sequence_id = e.target.value || null) }))];
+      case 'set_stage': return [lab('Stage', sel([['', 'Choose…'], ...stageOptions(wf.object)], a.stage_id || '', { onchange: (e) => (a.stage_id = e.target.value) }))];
+      case 'set_property': { const f = sel(fieldOptions(wf.object).filter(([k]) => k !== 'stage_id'), a.field || '', { onchange: (e) => (a.field = e.target.value) }); a.field = f.value; return [lab('Property', f), lab('Value', inp('value', 'Leave empty to clear'))]; }
+      case 'set_owner': return [lab('New owner', sel([['', 'No owner'], ...S.members.filter((m) => m.active).map((m) => [m.id, m.name || m.email])], a.member_id || '', { onchange: (e) => (a.member_id = e.target.value) }))];
+      case 'add_note': return [lab('Note', area('body', 'e.g. Sent welcome pack'))];
+      case 'delay': return [h('div', { style: 'display:flex;gap:8px;align-items:center' }, inp('days', '0', 'number'), 'days', inp('hours', '0', 'number'), 'hours')];
+      case 'if': a.conditions = a.conditions || []; return [h('div', { class: 'dim', style: 'font-size:12.5px' }, 'Stop here unless all of these are true when this step runs:'), condRows(wf.object, a.conditions)];
+    }
+    return [];
+  }
+  function drawActions() {
+    actEl.replaceChildren(...wf.actions.map((a, i) => h('div', { class: 'card stepcard' + (a.type === 'delay' ? ' delay' : '') }, h('div', { class: 'hd' }, h('h3', {}, `${i + 1}.`),
+      sel(ACTIONS, a.type, { style: 'width:auto', onchange: (e) => { wf.actions[i] = { type: e.target.value }; drawActions(); } }),
+      h('span', { style: 'margin-left:auto;display:flex;gap:4px' }, h('button', { class: 'icon-btn', 'aria-label': 'Move up', onclick: () => { if (i) { [wf.actions[i - 1], wf.actions[i]] = [wf.actions[i], wf.actions[i - 1]]; drawActions(); } } }, ico('up')),
+        h('button', { class: 'icon-btn', 'aria-label': 'Move down', onclick: () => { if (i < wf.actions.length - 1) { [wf.actions[i + 1], wf.actions[i]] = [wf.actions[i], wf.actions[i + 1]]; drawActions(); } } }, ico('down')),
+        h('button', { class: 'icon-btn', 'aria-label': 'Delete action', onclick: () => { wf.actions.splice(i, 1); drawActions(); } }, ico('trash')))),
+      h('div', { class: 'bd formgrid2' }, actionForm(a, i)))),
+    h('div', {}, sel([['', '+ Add an action…'], ...ACTIONS], '', { style: 'width:auto', onchange: (e) => { if (e.target.value) { wf.actions.push({ type: e.target.value }); drawActions(); } } })));
+  }
+  function drawAll() { drawTrigger(); condEl.replaceChildren(condRows(wf.object, wf.conditions)); drawActions(); }
+  drawAll();
+  async function save() {
+    if (!name.value.trim()) return toast('Give the workflow a name', 'err');
+    if (!wf.actions.length) return toast('Add at least one action', 'err');
+    for (const a of wf.actions) {
+      if (a.type === 'enroll' && !a.sequence_id) return toast('Choose a sequence for "Enrol in a sequence"', 'err');
+      if (a.type === 'set_stage' && !a.stage_id) return toast('Choose a stage for "Move to a stage"', 'err');
+      if (a.type === 'send_email' && !(a.subject || '').trim()) return toast('Emails need a subject', 'err');
+      if (a.type === 'send_email' && !a.from) a.from = st?.send_as?.[0]?.email;
+    }
+    const row = { name: name.value.trim(), object: wf.object, trigger: wf.trigger, conditions: wf.conditions, actions: wf.actions, re_enroll: reEnroll.checked, active: active.checked };
+    const saved = isNew ? await q(sb.from('crm_workflows').insert({ ...row, created_by: S.me.id }).select().single()) : await q(sb.from('crm_workflows').update(row).eq('id', id).select().single());
+    toast(active.checked ? 'Saved. The workflow is on.' : 'Saved. Turn it on when you\'re ready.');
+    if (isNew) location.hash = '#/automation/workflow/' + saved.id; else route();
+  }
+  const titles = new Map(); await Promise.all(runs.map(async (r) => titles.set(r.id, await fetchTitle(r.entity_type, r.entity_id).catch(() => ''))));
+  return h('div', {}, h('div', { class: 'crumbs' }, h('a', { href: '#/automation/workflows' }, '← Workflows')),
+    h('div', { class: 'top' }, h('h1', {}, isNew ? 'New workflow' : wf.name),
+      !isNew ? h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox('Delete this workflow?', 'Its history is deleted too. This can\'t be undone.'))) return; await q(sb.from('crm_workflows').delete().eq('id', id)); location.hash = '#/automation/workflows'; } }, 'Delete') : null,
+      h('button', { class: 'btn pri', onclick: save }, 'Save')),
+    h('div', { class: 'grid2 seqgrid' },
+      h('div', { class: 'stack' },
+        h('div', { class: 'card' }, h('div', { class: 'bd formgrid2' }, h('label', { class: 'f full' }, h('span', {}, 'Name'), name), h('label', { class: 'f' }, h('span', {}, 'Runs on'), obj),
+          h('label', { class: 'chk full' }, active, 'Workflow is on'), h('label', { class: 'chk full' }, reEnroll, 'Can run again for the same record (otherwise once per record)'))),
+        h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Trigger')), h('div', { class: 'bd stack', style: 'gap:10px' }, trigEl,
+          h('div', {}, h('div', { class: 'dim', style: 'font-size:12.5px;margin-bottom:6px' }, 'Only if all of these are true (optional):'), condEl))),
+        h('div', {}, h('h3', { style: 'margin:6px 0 8px' }, 'Then'), phBar(), actEl)),
+      h('div', { class: 'stack' },
+        h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Recent runs')), h('div', { class: 'bd' }, runs.length ? h('div', { class: 'assoc' }, runs.map((r) => h('details', { class: 'run' },
+          h('summary', {}, h('a', { href: recUrl(r.entity_type, r.entity_id) }, titles.get(r.id) || OBJ[r.entity_type]?.one), ' ', chipFor(RUN_STATUS, r.status), h('span', { class: 'dim', style: 'font-size:12px;margin-left:6px' }, fmtDT(r.created_at))),
+          h('ul', { class: 'dim', style: 'font-size:12.5px;margin:6px 0 0;padding-left:18px' }, (r.log || []).map((l) => h('li', {}, fmtDT(l.at) + ' · ' + l.msg)))))) : h('span', { class: 'dim' }, isNew ? 'Save and turn it on to start.' : 'No runs yet. Workflows check for new activity every 5 minutes.'))))));
 }
 
 function viewLogin(msg) {
