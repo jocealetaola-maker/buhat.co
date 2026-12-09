@@ -1033,7 +1033,7 @@ async function settingsBilling() {
   return h('div', { class: 'stack' },
     h('p', { class: 'subtle', style: 'margin:0' }, 'These details appear on client invoices. Each invoice shows the Wise details for the client\'s currency.'),
     h('div', { class: 'card' }, h('div', { class: 'bd formgrid2' }, field('business_name', 'Business name'), field('email', 'Billing email'), field('address', 'Business address', 'textarea', 1),
-      field('tax_id', 'Tax ID (optional)'), field('invoice_prefix', 'Invoice number prefix'), field('terms_days', 'Payment due (days)', 'number'), field('billing_cycle_days', 'Billing cycle (days)', 'number'),
+      field('tax_id', 'TIN'), field('invoice_prefix', 'Invoice number prefix'), field('terms_days', 'Payment due (days)', 'number'), field('billing_cycle_days', 'Billing cycle (days)', 'number'),
       field('auto_approve_days', 'Auto-approve timesheets after (days, 0 = never)', 'number'))),
     h('div', { class: 'card' }, h('div', { class: 'bd formgrid2' }, wiseRows)),
     h('div', {}, h('button', { class: 'btn pri', onclick: async () => {

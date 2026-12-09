@@ -4,7 +4,7 @@ export function renderInvoice(h, d) {
   const money = (v) => new Intl.NumberFormat(undefined, { style: 'currency', currency: i.currency || 'USD' }).format(Number(v) || 0);
   const date = (x) => (x ? new Date(x + (x.length === 10 ? 'T00:00' : '')).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
   const isTalent = i.kind === 'talent';
-  const biz = [h('b', {}, s.business_name || 'buhat'), s.address, s.email, s.tax_id ? 'Tax ID: ' + s.tax_id : null].filter(Boolean);
+  const biz = [h('b', {}, s.business_name || 'buhat'), s.address, s.email, s.tax_id ? 'TIN: ' + s.tax_id : null].filter(Boolean);
   const talent = d.talent ? [h('b', {}, d.talent.name), d.talent.country, d.talent.email].filter(Boolean) : [];
   const client = d.company ? [h('b', {}, d.company.name), d.company.country, d.company.billing_email].filter(Boolean) : [];
   const block = (label, rows) => h('div', { class: 'inv-party' }, h('div', { class: 'inv-lbl' }, label), rows.map((r) => h('div', {}, r)));
