@@ -1265,59 +1265,161 @@ async function viewAutomation(tab, id) {
 }
 
 /* ---- sequence editor ---- */
+/* ---- visual flow building blocks ---- */
+const FLOW_ICON = {
+  trigger: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  start: '<circle cx="12" cy="12" r="8"/><path d="M10 8l6 4-6 4z"/>',
+  end: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  send_email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  create_task: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 12l3 3 5-5"/>',
+  task: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
+  linkedin: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-4a2 2 0 0 1 4 0v4M12 10v7"/>',
+  enroll: '<path d="M4 6h10M4 12h16M4 18h7"/><path d="M17 15l3 3-3 3"/>',
+  unenroll: '<path d="M4 6h10M4 12h16M4 18h7"/><path d="M16 16l5 5M21 16l-5 5"/>',
+  set_stage: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  set_property: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  set_owner: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  notify: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  add_note: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  delay: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  if: '<path d="M6 3v6a6 6 0 0 0 6 6h6"/><path d="M15 12l3 3-3 3"/><circle cx="6" cy="3" r="1"/>',
+};
+const FLOW_TONE = { trigger: 'tone-sun', start: 'tone-sun', send_email: 'tone-teal', email: 'tone-teal', notify: 'tone-teal', create_task: 'tone-peach', task: 'tone-peach', linkedin: 'tone-blue',
+  enroll: 'tone-violet', unenroll: 'tone-violet', set_stage: 'tone-green', set_property: 'tone-green', set_owner: 'tone-green', add_note: 'tone-grey', delay: 'tone-grey', if: 'tone-amber', end: 'tone-grey' };
+const flowIco = (k) => svg(FLOW_ICON[k] || FLOW_ICON.add_note);
+function flowNode({ kind, kicker, title, sub, on, onclick, onDelete, warn }) {
+  return h('div', { class: 'fnode ' + (FLOW_TONE[kind] || '') + (on ? ' on' : '') + (warn ? ' warn' : ''), tabindex: onclick ? '0' : null, role: onclick ? 'button' : null,
+    onclick, onkeydown: (e) => { if (onclick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onclick(); } } },
+    h('span', { class: 'fic' }, flowIco(kind)),
+    h('div', { class: 'ftx' }, h('div', { class: 'fk' }, kicker), h('div', { class: 'ft' }, title || '—'), sub ? h('div', { class: 'fs' }, sub) : null),
+    onDelete ? h('button', { class: 'icon-btn fdel', 'aria-label': 'Delete step', onclick: (e) => { e.stopPropagation(); onDelete(); } }, ico('trash')) : null);
+}
+function flowLink({ label, onAdd, menu, onLabel }) {
+  const wrap = h('div', { class: 'flink' }, h('span', { class: 'fline' }));
+  if (label) wrap.append(h('button', { class: 'fwait', onclick: onLabel }, flowIco('delay'), label));
+  if (onAdd || menu) {
+    const btn = h('button', { class: 'fadd', 'aria-label': 'Add a step here' }, '+');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.querySelectorAll('.fmenu').forEach((m) => m.remove());
+      if (!menu) return onAdd();
+      const m = h('div', { class: 'fmenu' }, menu.map(([k, l]) => h('button', { onclick: (ev) => { ev.stopPropagation(); m.remove(); onAdd(k); } }, h('span', { class: 'fic sm ' + (FLOW_TONE[k] || '') }, flowIco(k)), l)));
+      wrap.append(m);
+      setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }));
+    });
+    wrap.append(btn);
+  }
+  wrap.append(h('span', { class: 'fline' }));
+  return wrap;
+}
+const flowEnd = (t = 'End') => h('div', { class: 'fend' }, t);
+function panelTabs(tabs, cur, set) {
+  return h('div', { class: 'ptabs' }, tabs.filter(Boolean).map(([k, l]) => h('button', { class: cur === k ? 'on' : '', onclick: () => set(k) }, l)));
+}
+const toggle = (checked, label, onchange) => { const i = h('input', { type: 'checkbox', checked, onchange }); return { el: h('label', { class: 'switch' }, i, h('span', { class: 'sw' }), h('span', {}, label)), input: i }; };
+
+/* ---- sequence editor (visual) ---- */
 async function seqEditor(id) {
   const isNew = id === 'new';
   const st = MAIL.status || (await loadMailStatus());
-  const seq = isNew ? { name: '', object: 'lead', from_email: st?.send_as?.[0]?.email || null, active: true, settings: { stop_on_reply: true, stop_stage_ids: [], weekdays_only: true, start_hour: 9, end_hour: 17, timezone: 'Europe/London', use_recipient_tz: true } } : await q(sb.from('crm_sequences').select('*').eq('id', id).single());
-  let steps = isNew ? [{ kind: 'email', delay_days: 0, subject: '', body: 'Hi {first_name},\n\n', same_thread: true }, { kind: 'email', delay_days: 3, subject: '', body: 'Hi {first_name},\n\nJust following up on my last email.\n\n', same_thread: true }, { kind: 'task', delay_days: 2, subject: 'Call {full_name}', body: '' }]
+  const seq = isNew ? { name: '', object: 'lead', from_email: st?.send_as?.[0]?.email || null, active: true, settings: {} } : await q(sb.from('crm_sequences').select('*').eq('id', id).single());
+  const steps = isNew ? [{ kind: 'email', delay_days: 0, subject: 'Your {role} hires', body: 'Hi {first_name},\n\n', same_thread: true }, { kind: 'email', delay_days: 3, subject: '', body: 'Hi {first_name},\n\nJust following up on my last email.\n\n', same_thread: true }, { kind: 'task', delay_days: 2, subject: 'Call {full_name}', body: '' }]
     : await q(sb.from('crm_sequence_steps').select('*').eq('sequence_id', id).order('position'));
   const removed = [];
   const S0 = { stop_on_reply: true, stop_stage_ids: [], weekdays_only: true, start_hour: 9, end_hour: 17, timezone: 'Europe/London', use_recipient_tz: true, ...(seq.settings || {}) };
-  const name = h('input', { type: 'text', value: seq.name, placeholder: 'e.g. New enquiry follow-up' });
-  const obj = sel(SEQ_OBJ, seq.object);
+  const enrolled = isNew ? [] : await q(sb.from('crm_enrollments').select('*').eq('sequence_id', id).order('created_at', { ascending: false }).limit(200));
+  const titles = new Map(); await Promise.all(enrolled.map(async (e) => titles.set(e.id, await fetchTitle(e.entity_type, e.entity_id).catch(() => ''))));
+  const limit = Number(SETTINGS_CACHE.data?.seq_daily_limit) || 30;
+  let selected = 0, tab = 'step';
+
+  // settings controls (persist across redraws)
+  const name = h('input', { type: 'text', class: 'ttl-input', value: seq.name, placeholder: 'Name this sequence' });
+  const obj = sel(SEQ_OBJ, seq.object, { style: 'width:auto' });
   const fromOpts = (st?.send_as || []).map((a) => [a.email, a.email]);
   if (seq.from_email && !fromOpts.some((o) => o[0] === seq.from_email)) fromOpts.push([seq.from_email, seq.from_email + ' (not connected)']);
   const from = sel(fromOpts.length ? fromOpts : [['', 'Connect Zoho first']], seq.from_email || '');
-  const active = h('input', { type: 'checkbox', checked: seq.active, style: 'width:auto' });
-  const onReply = h('input', { type: 'checkbox', checked: S0.stop_on_reply !== false, style: 'width:auto' });
-  const onMeeting = h('input', { type: 'checkbox', checked: !!S0.stop_on_meeting, style: 'width:auto' });
-  const weekdays = h('input', { type: 'checkbox', checked: S0.weekdays_only !== false, style: 'width:auto' });
-  const hours = Array.from({ length: 24 }, (_, i) => [String(i), String(i).padStart(2, '0') + ':00']);
-  const startH = sel(hours, String(S0.start_hour)), endH = sel(hours, String(S0.end_hour));
+  const active = toggle(seq.active, 'On');
+  const onReply = h('input', { type: 'checkbox', checked: S0.stop_on_reply !== false });
+  const onMeeting = h('input', { type: 'checkbox', checked: !!S0.stop_on_meeting });
+  const weekdays = h('input', { type: 'checkbox', checked: S0.weekdays_only !== false });
+  const hours = Array.from({ length: 25 }, (_, i) => [String(i), String(i).padStart(2, '0') + ':00']);
+  const startH = sel(hours.slice(0, 24), String(S0.start_hour), { style: 'width:auto' }), endH = sel(hours.slice(1), String(S0.end_hour), { style: 'width:auto' });
   const tz = sel(TZS.map((t) => [t, t.replace('_', ' ')]), S0.timezone);
-  const useRecTz = h('input', { type: 'checkbox', checked: S0.use_recipient_tz !== false, style: 'width:auto' });
+  const useRecTz = h('input', { type: 'checkbox', checked: S0.use_recipient_tz !== false });
   const stopStages = h('div', { class: 'checks' });
   const drawStops = () => stopStages.replaceChildren(...stageOptions(obj.value).map(([v, l]) => h('label', {}, h('input', { type: 'checkbox', value: v, checked: (S0.stop_stage_ids || []).includes(v) }), l)));
   obj.addEventListener('change', drawStops); drawStops();
-  const stepsEl = h('div', { class: 'stack' });
-  function drawSteps() {
+  const settingsPanel = h('div', { class: 'stack', style: 'gap:14px' },
+    h('label', { class: 'f' }, h('span', {}, 'For'), obj), h('label', { class: 'f' }, h('span', {}, 'Send from'), from),
+    h('div', {}, h('div', { class: 'plabel' }, 'Stop the sequence when'), h('div', { class: 'stack', style: 'gap:6px' },
+      h('label', { class: 'chk' }, onReply, 'They reply to any email'), h('label', { class: 'chk' }, onMeeting, 'A meeting is logged on their record'),
+      h('div', { class: 'dim', style: 'font-size:12.5px' }, 'Their record moves to one of these stages:'), stopStages)),
+    h('div', {}, h('div', { class: 'plabel' }, 'When to send emails'), h('div', { class: 'stack', style: 'gap:6px' },
+      h('div', { style: 'display:flex;gap:8px;align-items:center' }, 'Between', startH, 'and', endH),
+      h('label', { class: 'chk' }, weekdays, 'Weekdays only'), h('label', { class: 'chk' }, useRecTz, 'Use their time zone (from their country)'),
+      h('label', { class: 'f' }, h('span', {}, 'Otherwise use'), tz),
+      h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, `Each mailbox sends at most ${limit} automated emails a day. `, isAdmin() ? h('a', { href: '#', onclick: async (e) => { e.preventDefault(); const v = prompt('Daily limit per mailbox', String(limit)); if (!v || !(Number(v) > 0)) return; await q(sb.from('crm_settings').update({ data: { ...SETTINGS_CACHE.data, seq_daily_limit: Number(v) } }).eq('id', 1)); SETTINGS_CACHE.data = null; await loadSettingsCache(); route(); } }, 'Change') : null))));
+  const peoplePanel = h('div', {}, enrolled.length ? h('div', { class: 'assoc' }, enrolled.map((e) => h('div', { class: 'enr' },
+    h('a', { href: recUrl(e.entity_type, e.entity_id) }, titles.get(e.id) || OBJ[e.entity_type].one), chipFor(ENR_STATUS, e.status),
+    h('span', { class: 'dim', style: 'font-size:12px;width:100%' }, e.status === 'active' ? `Step ${e.step_index + 1} of ${steps.length} · next ${fmtDT(e.next_at)}` : e.stop_reason || (e.finished_at ? 'Finished ' + fmtDate(e.finished_at) : '')),
+    e.last_error ? h('span', { style: 'color:var(--red);font-size:12px' }, e.last_error) : null,
+    ['active', 'paused'].includes(e.status) ? h('span', { style: 'display:flex;gap:4px' },
+      h('button', { class: 'btn sm ghost', onclick: async () => { await q(sb.from('crm_enrollments').update({ status: e.status === 'active' ? 'paused' : 'active', next_at: new Date().toISOString() }).eq('id', e.id)); route(); } }, e.status === 'active' ? 'Pause' : 'Resume'),
+      h('button', { class: 'btn sm ghost', onclick: async () => { await q(sb.from('crm_enrollments').update({ status: 'stopped', stop_reason: 'Removed by ' + (S.me.name || S.me.email), finished_at: new Date().toISOString() }).eq('id', e.id)); route(); } }, 'Remove')) : null)))
+    : h('p', { class: 'dim', style: 'margin:0' }, isNew ? 'Save the sequence first.' : 'Nobody yet. Enrol people from their record, or tick them in a list and choose "Enrol in sequence".'));
+
+  const canvas = h('div', { class: 'flow' }), panel = h('div', { class: 'fpanel' });
+  const KIND_L = { email: 'Email', task: 'Task', linkedin: 'LinkedIn' };
+  const stepTitle = (s, i) => s.kind === 'email' ? (s.subject?.trim() || (i ? 'Reply in the same thread' : 'No subject yet')) : s.subject || (s.kind === 'linkedin' ? 'Connect on LinkedIn' : 'Follow up');
+  const addStep = (at, kind) => { const s = kind === 'email' ? { kind, delay_days: at ? 3 : 0, subject: '', body: 'Hi {first_name},\n\n', same_thread: true } : { kind, delay_days: 1, subject: kind === 'linkedin' ? 'Connect with {full_name}' : 'Call {full_name}', body: '' }; steps.splice(at, 0, s); selected = at; tab = 'step'; draw(); };
+  const addMenu = [['email', 'Email'], ['task', 'Task (call, follow-up)'], ['linkedin', 'LinkedIn reminder']];
+  function drawCanvas() {
     let day = 0;
-    stepsEl.replaceChildren(...steps.map((s, i) => {
+    const nodes = [flowNode({ kind: 'start', kicker: 'Start', title: `Enrolled in this sequence`, sub: `${OBJ[obj.value].many} · stops when ${[onReply.checked && 'they reply', onMeeting.checked && 'a meeting is logged', stopStages.querySelector('input:checked') && 'a stop stage is reached'].filter(Boolean).join(', ') || 'all steps are done'}`, on: tab === 'settings', onclick: () => { tab = 'settings'; draw(); } })];
+    steps.forEach((s, i) => {
       day += Number(s.delay_days || 0);
-      const kind = sel([['email', 'Email'], ['task', 'Task (call, follow-up)'], ['linkedin', 'LinkedIn reminder']], s.kind, { style: 'width:auto', onchange: (e) => { s.kind = e.target.value; drawSteps(); } });
-      const delay = h('input', { type: 'number', min: '0', step: '1', value: s.delay_days ?? 0, style: 'width:70px', oninput: (e) => { s.delay_days = Number(e.target.value) || 0; } , onchange: drawSteps });
-      const subj = track(h('input', { type: 'text', value: s.subject || '', placeholder: s.kind === 'email' ? (i ? 'Leave empty to reply in the same thread' : 'Subject') : 'Task title, e.g. Call {full_name}', oninput: (e) => (s.subject = e.target.value) }));
-      const body = track(h('textarea', { style: 'min-height:' + (s.kind === 'email' ? 150 : 60) + 'px', placeholder: s.kind === 'email' ? 'Message' : 'Notes (optional)', oninput: (e) => (s.body = e.target.value) })); body.value = s.body || '';
-      const move = (d) => { const j = i + d; if (j < 0 || j >= steps.length) return; [steps[i], steps[j]] = [steps[j], steps[i]]; drawSteps(); };
-      return h('div', { class: 'card stepcard' }, h('div', { class: 'hd' }, h('h3', {}, `Step ${i + 1} · day ${day}`), kind,
-        h('span', { class: 'dim', style: 'font-size:12.5px;display:flex;gap:6px;align-items:center' }, 'wait', delay, i ? 'days after step ' + i : 'days after enrolling'),
-        h('span', { style: 'margin-left:auto;display:flex;gap:4px' }, h('button', { class: 'icon-btn', 'aria-label': 'Move up', onclick: () => move(-1) }, ico('up')), h('button', { class: 'icon-btn', 'aria-label': 'Move down', onclick: () => move(1) }, ico('down')),
-          h('button', { class: 'icon-btn', 'aria-label': 'Delete step', onclick: () => { if (s.id) removed.push(s.id); steps.splice(i, 1); drawSteps(); } }, ico('trash')))),
-        h('div', { class: 'bd stack', style: 'gap:8px' }, subj, body));
-    }), h('div', { class: 'row', style: 'display:flex;gap:8px' }, h('button', { class: 'btn sm', onclick: () => { steps.push({ kind: 'email', delay_days: 3, subject: '', body: 'Hi {first_name},\n\n', same_thread: true }); drawSteps(); } }, '+ Email'),
-      h('button', { class: 'btn sm', onclick: () => { steps.push({ kind: 'task', delay_days: 1, subject: 'Call {full_name}', body: '' }); drawSteps(); } }, '+ Task'),
-      h('button', { class: 'btn sm', onclick: () => { steps.push({ kind: 'linkedin', delay_days: 1, subject: 'Connect with {full_name}', body: '' }); drawSteps(); } }, '+ LinkedIn reminder')));
+      const wait = Number(s.delay_days || 0);
+      nodes.push(flowLink({ label: wait ? `Wait ${wait} day${wait === 1 ? '' : 's'}` : 'Right away', onLabel: () => { selected = i; tab = 'step'; draw(); }, menu: addMenu, onAdd: (k) => addStep(i, k) }));
+      nodes.push(flowNode({ kind: s.kind, kicker: `Step ${i + 1} · ${KIND_L[s.kind]} · day ${day}`, title: render0(stepTitle(s, i)), sub: s.kind === 'email' ? (s.body || '').replace(/\s+/g, ' ').slice(0, 90) : s.body ? s.body.slice(0, 90) : 'Creates a task for the record owner',
+        on: tab === 'step' && selected === i, warn: s.kind === 'email' && !i && !s.subject?.trim(), onclick: () => { selected = i; tab = 'step'; draw(); },
+        onDelete: () => { if (s.id) removed.push(s.id); steps.splice(i, 1); selected = Math.max(0, Math.min(selected, steps.length - 1)); draw(); } }));
+    });
+    nodes.push(flowLink({ menu: addMenu, onAdd: (k) => addStep(steps.length, k) }), flowEnd('Sequence ends'));
+    canvas.replaceChildren(...nodes);
   }
-  drawSteps();
+  const render0 = (t) => t;
+  function drawPanel() {
+    const s = steps[selected];
+    let body;
+    if (tab === 'settings') body = settingsPanel;
+    else if (tab === 'people') body = peoplePanel;
+    else if (!s) body = h('p', { class: 'dim' }, 'Add a step with the + button.');
+    else {
+      const kind = h('div', { class: 'seg' }, ['email', 'task', 'linkedin'].map((k) => h('button', { class: s.kind === k ? 'on' : '', onclick: () => { s.kind = k; draw(); } }, KIND_L[k])));
+      const delay = h('input', { type: 'number', min: '0', step: '1', value: s.delay_days ?? 0, style: 'width:80px', oninput: (e) => { s.delay_days = Number(e.target.value) || 0; drawCanvas(); } });
+      const subj = track(h('input', { type: 'text', value: s.subject || '', placeholder: s.kind === 'email' ? (selected ? 'Leave empty to reply in the same thread' : 'Subject') : 'e.g. Call {full_name}', oninput: (e) => { s.subject = e.target.value; drawCanvas(); } }));
+      const bodyEl = track(h('textarea', { style: 'min-height:' + (s.kind === 'email' ? 220 : 90) + 'px', placeholder: s.kind === 'email' ? 'Message' : 'Notes (optional)', oninput: (e) => { s.body = e.target.value; drawCanvas(); } })); bodyEl.value = s.body || '';
+      body = h('div', { class: 'stack', style: 'gap:12px' }, h('div', { class: 'plabel' }, `Step ${selected + 1}`), kind,
+        h('div', { style: 'display:flex;gap:8px;align-items:center;font-size:13.5px' }, 'Wait', delay, selected ? 'days after the previous step' : 'days after enrolling'),
+        h('label', { class: 'f' }, h('span', {}, s.kind === 'email' ? 'Subject' : 'Task title'), subj),
+        h('label', { class: 'f' }, h('span', {}, s.kind === 'email' ? 'Message' : 'Notes'), bodyEl), phBar(),
+        s.kind !== 'email' ? h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, 'Creates a task due that day for the record owner.') : null);
+    }
+    panel.replaceChildren(panelTabs([['step', 'Step'], ['settings', 'Settings'], !isNew && ['people', `People (${enrolled.filter((e) => e.status === 'active').length})`]], tab, (k) => { tab = k; draw(); }), h('div', { class: 'pbody' }, body));
+  }
+  function draw() { drawCanvas(); drawPanel(); }
+  [onReply, onMeeting].forEach((c) => c.addEventListener('change', drawCanvas)); obj.addEventListener('change', drawCanvas); stopStages.addEventListener('change', drawCanvas);
+  draw();
   async function save() {
-    if (!name.value.trim()) return toast('Give the sequence a name', 'err');
+    if (!name.value.trim()) { name.focus(); return toast('Give the sequence a name', 'err'); }
     if (!steps.length) return toast('Add at least one step', 'err');
-    if (steps[0].kind === 'email' && !steps[0].subject?.trim()) return toast('The first email needs a subject', 'err');
+    if (steps[0].kind === 'email' && !steps[0].subject?.trim()) { selected = 0; tab = 'step'; draw(); return toast('The first email needs a subject', 'err'); }
     const settings = { stop_on_reply: onReply.checked, stop_on_meeting: onMeeting.checked, stop_stage_ids: [...stopStages.querySelectorAll('input:checked')].map((i) => i.value),
       weekdays_only: weekdays.checked, start_hour: Number(startH.value), end_hour: Number(endH.value), timezone: tz.value, use_recipient_tz: useRecTz.checked };
-    if (settings.end_hour <= settings.start_hour) return toast('The sending window must end after it starts', 'err');
-    const row = { name: name.value.trim(), object: obj.value, from_email: from.value || null, active: active.checked, settings };
-    const saved = isNew ? await q(sb.from('crm_sequences').insert({ ...row, created_by: S.me.id }).select().single()) : (await q(sb.from('crm_sequences').update(row).eq('id', id).select().single()));
+    if (settings.end_hour <= settings.start_hour) { tab = 'settings'; draw(); return toast('The sending window must end after it starts', 'err'); }
+    const row = { name: name.value.trim(), object: obj.value, from_email: from.value || null, active: active.input.checked, settings };
+    const saved = isNew ? await q(sb.from('crm_sequences').insert({ ...row, created_by: S.me.id }).select().single()) : await q(sb.from('crm_sequences').update(row).eq('id', id).select().single());
     if (removed.length) await q(sb.from('crm_sequence_steps').delete().in('id', removed));
     for (const [i, s] of steps.entries()) {
       const r = { sequence_id: saved.id, position: i, kind: s.kind, delay_days: Number(s.delay_days) || 0, subject: s.subject || null, body: s.body || null, same_thread: s.same_thread !== false };
@@ -1326,38 +1428,11 @@ async function seqEditor(id) {
     removed.length = 0; toast('Saved');
     if (isNew) location.hash = '#/automation/sequence/' + saved.id; else route();
   }
-  const enrolled = isNew ? [] : await q(sb.from('crm_enrollments').select('*').eq('sequence_id', id).order('created_at', { ascending: false }).limit(200));
-  const titles = new Map();
-  await Promise.all(enrolled.map(async (e) => titles.set(e.id, await fetchTitle(e.entity_type, e.entity_id).catch(() => ''))));
-  const limit = Number(SETTINGS_CACHE.data?.seq_daily_limit) || 30;
-  return h('div', {}, h('div', { class: 'crumbs' }, h('a', { href: '#/automation/sequences' }, '← Sequences')),
-    h('div', { class: 'top' }, h('h1', {}, isNew ? 'New sequence' : seq.name),
+  return h('div', { class: 'flowpage' }, h('div', { class: 'crumbs' }, h('a', { href: '#/automation/sequences' }, '← Sequences')),
+    h('div', { class: 'top' }, name, active.el,
       !isNew ? h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox('Delete this sequence?', 'Everyone in it stops getting its emails. This can\'t be undone.'))) return; await q(sb.from('crm_sequences').delete().eq('id', id)); location.hash = '#/automation/sequences'; } }, 'Delete') : null,
       h('button', { class: 'btn pri', onclick: save }, 'Save')),
-    h('div', { class: 'grid2 seqgrid' },
-      h('div', { class: 'stack' },
-        h('div', { class: 'card' }, h('div', { class: 'bd formgrid2' },
-          h('label', { class: 'f full' }, h('span', {}, 'Name'), name), h('label', { class: 'f' }, h('span', {}, 'For'), obj), h('label', { class: 'f' }, h('span', {}, 'Send from'), from),
-          h('label', { class: 'f full', style: 'display:flex;gap:8px;align-items:center' }, active, h('span', {}, 'Sequence is on (turn off to pause all sending)')))),
-        phBar(), stepsEl),
-      h('div', { class: 'stack' },
-        h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Stop the sequence when')), h('div', { class: 'bd stack', style: 'gap:8px' },
-          h('label', { class: 'chk' }, onReply, 'They reply to any email'), h('label', { class: 'chk' }, onMeeting, 'A meeting is logged on their record'),
-          h('div', {}, h('div', { class: 'dim', style: 'font-size:12.5px;margin-bottom:4px' }, 'Their record moves to one of these stages:'), stopStages))),
-        h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'When to send emails')), h('div', { class: 'bd stack', style: 'gap:8px' },
-          h('div', { style: 'display:flex;gap:8px;align-items:center' }, 'Between', startH, 'and', endH),
-          h('label', { class: 'chk' }, weekdays, 'Weekdays only'), h('label', { class: 'chk' }, useRecTz, 'Use their time zone (from their country)'),
-          h('label', { class: 'f' }, h('span', {}, 'Otherwise use'), tz),
-          h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, `Each mailbox sends at most ${limit} automated emails a day. `, isAdmin() ? h('a', { href: '#', onclick: async (e) => { e.preventDefault(); const v = prompt('Daily limit per mailbox', String(limit)); if (!v || !(Number(v) > 0)) return; await q(sb.from('crm_settings').update({ data: { ...SETTINGS_CACHE.data, seq_daily_limit: Number(v) } }).eq('id', 1)); SETTINGS_CACHE.data = null; await loadSettingsCache(); route(); } }, 'Change') : null))),
-        !isNew ? h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, `Enrolled (${enrolled.filter((e) => e.status === 'active').length} active)`)),
-          h('div', { class: 'bd' }, enrolled.length ? h('div', { class: 'assoc' }, enrolled.map((e) => h('div', { class: 'enr' },
-            h('a', { href: recUrl(e.entity_type, e.entity_id) }, titles.get(e.id) || OBJ[e.entity_type].one), chipFor(ENR_STATUS, e.status),
-            h('span', { class: 'dim', style: 'font-size:12px' }, e.status === 'active' ? `Step ${e.step_index + 1} of ${steps.length} · ${fmtDT(e.next_at)}` : e.stop_reason || (e.finished_at ? fmtDate(e.finished_at) : '')),
-            e.last_error ? h('span', { style: 'color:var(--red);font-size:12px' }, e.last_error) : null,
-            ['active', 'paused'].includes(e.status) ? h('span', { style: 'margin-left:auto;display:flex;gap:4px' },
-              h('button', { class: 'btn sm ghost', onclick: async () => { await q(sb.from('crm_enrollments').update({ status: e.status === 'active' ? 'paused' : 'active', next_at: new Date().toISOString() }).eq('id', e.id)); route(); } }, e.status === 'active' ? 'Pause' : 'Resume'),
-              h('button', { class: 'btn sm ghost', onclick: async () => { await q(sb.from('crm_enrollments').update({ status: 'stopped', stop_reason: 'Removed by ' + (S.me.name || S.me.email), finished_at: new Date().toISOString() }).eq('id', e.id)); route(); } }, 'Remove')) : null)))
-            : h('span', { class: 'dim' }, 'Nobody yet. Enrol people from their record page, or tick them in a list and choose "Enrol in sequence".'))) : null)));
+    h('div', { class: 'flowgrid' }, h('div', { class: 'flowwrap' }, canvas), panel));
 }
 const SETTINGS_CACHE = { data: null };
 async function loadSettingsCache() { if (!SETTINGS_CACHE.data) { const r = await sb.from('crm_settings').select('data').eq('id', 1).maybeSingle(); SETTINGS_CACHE.data = r.data?.data || {}; } return SETTINGS_CACHE.data; }
@@ -1413,104 +1488,147 @@ function triggerLabel(w) {
   if (t.type === 'form' && t.form) return t.form + ' form';
   return base;
 }
-function condRows(obj, conds) {
+function condRows(obj, conds, onChange = () => {}) {
   const wrap = h('div', { class: 'stack', style: 'gap:6px' });
-  const draw = () => wrap.replaceChildren(...conds.map((c, i) => {
+  let draw = () => wrap.replaceChildren(...conds.map((c, i) => {
     const f = sel(fieldOptions(obj).map(([v, l]) => [v, l]), c.field || fieldOptions(obj)[0]?.[0], { onchange: (e) => { c.field = e.target.value; draw(); } }); c.field = f.value;
     const op = sel(OPS, c.op || 'is', { style: 'width:auto', onchange: (e) => { c.op = e.target.value; draw(); } }); c.op = op.value;
-    const stageVal = c.field === 'stage_id' ? sel([['', '—'], ...stageOptions(obj)], c.value || '', { onchange: (e) => (c.value = e.target.value) }) : null;
-    const val = ['empty', 'not_empty'].includes(c.op) ? null : stageVal || h('input', { type: 'text', value: c.value ?? '', placeholder: 'value', oninput: (e) => (c.value = e.target.value) });
+    const stageVal = c.field === 'stage_id' ? sel([['', '—'], ...stageOptions(obj)], c.value || '', { onchange: (e) => { c.value = e.target.value; onChange(); } }) : null;
+    const val = ['empty', 'not_empty'].includes(c.op) ? null : stageVal || h('input', { type: 'text', value: c.value ?? '', placeholder: 'value', oninput: (e) => { c.value = e.target.value; onChange(); } });
     return h('div', { class: 'condrow' }, f, op, val, h('button', { class: 'icon-btn', 'aria-label': 'Remove condition', onclick: () => { conds.splice(i, 1); draw(); } }, ico('x')));
   }), h('button', { class: 'btn sm ghost', style: 'align-self:flex-start', onclick: () => { conds.push({ op: 'is' }); draw(); } }, '+ Condition'));
-  draw(); return wrap;
+  const draw0 = draw; draw = () => { draw0(); onChange(); };
+  draw0(); return wrap;
 }
 async function wfEditor(id) {
   if (!isAdmin()) return h('div', { class: 'empty' }, 'Only admins can change workflows.');
   const isNew = id === 'new';
   const wf = isNew ? { name: '', object: 'lead', trigger: { type: 'created' }, conditions: [], actions: [{ type: 'create_task', title: 'Reply to {full_name}', due_days: 0, assignee: 'owner' }], re_enroll: false, active: false }
     : await q(sb.from('crm_workflows').select('*').eq('id', id).single());
+  wf.conditions = wf.conditions || []; wf.actions = wf.actions || [];
   const st = MAIL.status || (await loadMailStatus());
   const [seqs, runs] = await Promise.all([q(sb.from('crm_sequences').select('id,name,object').order('name')), isNew ? [] : q(sb.from('crm_workflow_runs').select('*').eq('workflow_id', id).order('created_at', { ascending: false }).limit(30))]);
-  const name = h('input', { type: 'text', value: wf.name, placeholder: 'e.g. New enquiry: reply fast' });
-  const obj = sel(WF_OBJ, wf.object, { onchange: (e) => { wf.object = e.target.value; drawAll(); } });
-  const active = h('input', { type: 'checkbox', checked: wf.active, style: 'width:auto' });
-  const reEnroll = h('input', { type: 'checkbox', checked: wf.re_enroll, style: 'width:auto' });
-  const trigEl = h('div', { class: 'stack', style: 'gap:8px' }), condEl = h('div'), actEl = h('div', { class: 'stack' });
-  function drawTrigger() {
+  const titles = new Map(); await Promise.all(runs.map(async (r) => titles.set(r.id, await fetchTitle(r.entity_type, r.entity_id).catch(() => ''))));
+  const name = h('input', { type: 'text', class: 'ttl-input', value: wf.name, placeholder: 'Name this workflow' });
+  const active = toggle(wf.active, 'On');
+  const reEnroll = h('input', { type: 'checkbox', checked: wf.re_enroll });
+  let selected = 'trigger', tab = 'edit';
+  const canvas = h('div', { class: 'flow' }), panel = h('div', { class: 'fpanel' });
+  const actLabel = (t) => ACTIONS.find((x) => x[0] === t)?.[1] || t;
+  const seqName = (sid) => seqs.find((s) => s.id === sid)?.name;
+  const memberLabel = (mid) => mid === 'owner' || !mid ? 'the record owner' : memberName(mid);
+  function summary(a) {
+    switch (a.type) {
+      case 'send_email': return [a.subject || 'No subject yet', `To ${a.to === 'owner' ? 'the record owner' : 'the person on the record'} · from ${a.from || st?.send_as?.[0]?.email || ''}`];
+      case 'notify': return [a.subject || 'Email a teammate', 'To ' + memberLabel(a.member_id)];
+      case 'create_task': return [a.title || 'Untitled task', `For ${memberLabel(a.assignee)} · due ${Number(a.due_days) ? 'in ' + a.due_days + ' day(s)' : 'the same day'}`];
+      case 'enroll': return [seqName(a.sequence_id) || 'Choose a sequence', 'Enrol in sequence'];
+      case 'unenroll': return [a.sequence_id ? seqName(a.sequence_id) || 'Sequence' : 'All sequences', 'Remove from'];
+      case 'set_stage': return [stageById(a.stage_id)?.name || 'Choose a stage', 'Move to stage'];
+      case 'set_property': return [(fieldOptions(wf.object).find((f) => f[0] === a.field)?.[1] || 'Choose a property') + ' → ' + (a.value || '(empty)'), 'Set property'];
+      case 'set_owner': return [a.member_id ? memberName(a.member_id) : 'No owner', 'Change owner to'];
+      case 'add_note': return [(a.body || 'Empty note').slice(0, 60), 'Add a note'];
+      case 'delay': { const d = Number(a.days || 0), hh = Number(a.hours || 0); return [d || hh ? [d && `${d} day${d === 1 ? '' : 's'}`, hh && `${hh} hour${hh === 1 ? '' : 's'}`].filter(Boolean).join(' ') : 'Set a wait time', 'Wait']; }
+      case 'if': return [(a.conditions || []).length ? (a.conditions || []).map(condText).join(' and ') : 'Add conditions', 'Continue only if'];
+    }
+    return [actLabel(a.type), ''];
+  }
+  function condText(c) {
+    const f = fieldOptions(wf.object).find((x) => x[0] === c.field)?.[1] || c.field || 'a property';
+    const v = c.field === 'stage_id' ? stageById(c.value)?.name || c.value : c.value;
+    return `${f} ${OPS.find((o) => o[0] === c.op)?.[1] || c.op}${['empty', 'not_empty'].includes(c.op) ? '' : ' ' + (v ?? '')}`;
+  }
+  const insertAction = (at, type) => { wf.actions.splice(at, 0, type === 'delay' ? { type, days: 1 } : type === 'if' ? { type, conditions: [{ field: fieldOptions(wf.object)[0]?.[0], op: 'is' }] } : { type }); selected = at; tab = 'edit'; draw(); };
+  function drawCanvas() {
     const t = wf.trigger;
+    const nodes = [flowNode({ kind: 'trigger', kicker: 'Trigger · ' + (OBJ[wf.object]?.many || ''), title: triggerLabel(wf), sub: wf.conditions.length ? 'Only if ' + wf.conditions.map(condText).join(' and ') : (wf.re_enroll ? 'Can run again for the same record' : 'Runs once per record'),
+      on: selected === 'trigger' && tab === 'edit', onclick: () => { selected = 'trigger'; tab = 'edit'; draw(); } })];
+    wf.actions.forEach((a, i) => {
+      nodes.push(flowLink({ menu: ACTIONS, onAdd: (k) => insertAction(i, k) }));
+      const [title, kicker] = summary(a);
+      nodes.push(flowNode({ kind: a.type, kicker: `${i + 1}. ${a.type === 'delay' || a.type === 'if' ? kicker : actLabel(a.type)}`, title, sub: a.type === 'if' ? 'Otherwise the workflow ends here' : a.type !== 'delay' && kicker && a.type !== 'send_email' && a.type !== 'create_task' && a.type !== 'notify' ? '' : a.type === 'delay' ? '' : kicker,
+        on: selected === i && tab === 'edit', onclick: () => { selected = i; tab = 'edit'; draw(); }, onDelete: () => { wf.actions.splice(i, 1); selected = 'trigger'; draw(); } }));
+      if (a.type === 'if') nodes.push(h('div', { class: 'fbranch' }, h('span', { class: 'chip' }, 'Yes ↓'), h('span', { class: 'chip grey' }, 'No → ends')));
+    });
+    nodes.push(flowLink({ menu: ACTIONS, onAdd: (k) => insertAction(wf.actions.length, k) }), flowEnd());
+    canvas.replaceChildren(...nodes);
+  }
+  // panel editors
+  const lab = (l, el) => h('label', { class: 'f' }, h('span', {}, l), el);
+  function triggerEditor() {
+    const t = wf.trigger;
+    const objSel = sel(WF_OBJ, wf.object, { onchange: (e) => { wf.object = e.target.value; draw(); } });
     const opts = TRIGGERS.filter(([, , objs]) => !objs || objs.includes(wf.object));
     if (!opts.some((o) => o[0] === t.type)) t.type = 'created';
-    const typeSel = sel(opts.map(([v, l]) => [v, l]), t.type, { onchange: (e) => { wf.trigger = { type: e.target.value }; drawTrigger(); } });
-    let extra = null;
-    if (t.type === 'stage') extra = h('label', { class: 'f' }, h('span', {}, 'To stage'), sel([['', 'Any stage'], ...stageOptions(wf.object)], t.stage_id || '', { onchange: (e) => (t.stage_id = e.target.value || null) }));
-    if (t.type === 'property') { const f = sel(fieldOptions(wf.object), t.field || '', { onchange: (e) => (t.field = e.target.value) }); t.field = f.value;
-      extra = [h('label', { class: 'f' }, h('span', {}, 'Property'), f), h('label', { class: 'f' }, h('span', {}, 'Only when it becomes (optional)'), h('input', { type: 'text', value: t.value || '', oninput: (e) => (t.value = e.target.value) }))]; }
-    if (t.type === 'form') extra = h('label', { class: 'f' }, h('span', {}, 'Which form'), sel([['', 'Any form'], ['Hiring enquiry', 'Hiring enquiry'], ['Application', 'Job application']], t.form || '', { onchange: (e) => (t.form = e.target.value || null) }));
-    trigEl.replaceChildren(h('label', { class: 'f' }, h('span', {}, 'When'), typeSel), extra);
+    const typeSel = sel(opts.map(([v, l]) => [v, l]), t.type, { onchange: (e) => { wf.trigger = { type: e.target.value }; draw(); } });
+    const extra = [];
+    if (t.type === 'stage') extra.push(lab('To stage', sel([['', 'Any stage'], ...stageOptions(wf.object)], t.stage_id || '', { onchange: (e) => { t.stage_id = e.target.value || null; drawCanvas(); } })));
+    if (t.type === 'property') { const f = sel(fieldOptions(wf.object), t.field || '', { onchange: (e) => { t.field = e.target.value; drawCanvas(); } }); t.field = f.value;
+      extra.push(lab('Property', f), lab('Only when it becomes (optional)', h('input', { type: 'text', value: t.value || '', oninput: (e) => { t.value = e.target.value; drawCanvas(); } }))); }
+    if (t.type === 'form') extra.push(lab('Which form', sel([['', 'Any form'], ['Hiring enquiry', 'Hiring enquiry'], ['Application', 'Job application']], t.form || '', { onchange: (e) => { t.form = e.target.value || null; drawCanvas(); } })));
+    return h('div', { class: 'stack', style: 'gap:12px' }, h('div', { class: 'plabel' }, 'Trigger'), lab('Runs on', objSel), lab('When', typeSel), ...extra,
+      h('div', {}, h('div', { class: 'plabel' }, 'Only if (optional)'), condRows(wf.object, wf.conditions, drawCanvas)),
+      h('label', { class: 'chk' }, reEnroll, 'Can run again for the same record'));
   }
-  function actionForm(a, i) {
-    const inp = (k, ph, type = 'text') => { const el = track(h('input', { type, value: a[k] ?? '', placeholder: ph, oninput: (e) => (a[k] = type === 'number' ? Number(e.target.value) : e.target.value) })); return el; };
-    const area = (k, ph) => { const el = track(h('textarea', { placeholder: ph, style: 'min-height:110px', oninput: (e) => (a[k] = e.target.value) })); el.value = a[k] || ''; return el; };
-    const lab = (l, el) => h('label', { class: 'f' }, h('span', {}, l), el);
+  function actionEditor(a) {
+    const inp = (k, ph, type = 'text') => track(h('input', { type, value: a[k] ?? '', placeholder: ph, oninput: (e) => { a[k] = type === 'number' ? Number(e.target.value) : e.target.value; drawCanvas(); } }));
+    const area = (k, ph) => { const el = track(h('textarea', { placeholder: ph, style: 'min-height:150px', oninput: (e) => { a[k] = e.target.value; drawCanvas(); } })); el.value = a[k] || ''; return el; };
+    const pick = (opts, k, dflt) => { const s = sel(opts, a[k] ?? dflt ?? '', { onchange: (e) => { a[k] = e.target.value || null; drawCanvas(); } }); if (a[k] == null && s.value) a[k] = s.value; return s; };
     const members = [['owner', 'Record owner'], ...S.members.filter((m) => m.active).map((m) => [m.id, m.name || m.email])];
+    let f = [];
     switch (a.type) {
-      case 'send_email': return [lab('From', sel((st?.send_as || []).map((x) => [x.email, x.email]), a.from || st?.send_as?.[0]?.email, { onchange: (e) => (a.from = e.target.value) })),
-        lab('To', sel([['record', 'The person on the record'], ['owner', 'The record owner']], a.to || 'record', { onchange: (e) => (a.to = e.target.value) })), lab('Subject', inp('subject', 'Subject')), lab('Message', area('body', 'Hi {first_name},'))];
-      case 'notify': return [lab('Who', sel(members, a.member_id || 'owner', { onchange: (e) => (a.member_id = e.target.value) })), lab('Subject', inp('subject', 'e.g. New enquiry from {company}')), lab('Message', area('body', 'A link to the record is added automatically.'))];
-      case 'create_task': return [lab('Title', inp('title', 'e.g. Call {full_name}')), lab('Due in (days)', inp('due_days', '0', 'number')), lab('Assign to', sel(members, a.assignee || 'owner', { onchange: (e) => (a.assignee = e.target.value) })), lab('Notes', area('notes', 'Optional'))];
-      case 'enroll': return [lab('Sequence', sel([['', 'Choose…'], ...seqs.map((s) => [s.id, `${s.name} (${OBJ[s.object].many.toLowerCase()})`])], a.sequence_id || '', { onchange: (e) => (a.sequence_id = e.target.value) }))];
-      case 'unenroll': return [lab('From', sel([['', 'All sequences'], ...seqs.map((s) => [s.id, s.name])], a.sequence_id || '', { onchange: (e) => (a.sequence_id = e.target.value || null) }))];
-      case 'set_stage': return [lab('Stage', sel([['', 'Choose…'], ...stageOptions(wf.object)], a.stage_id || '', { onchange: (e) => (a.stage_id = e.target.value) }))];
-      case 'set_property': { const f = sel(fieldOptions(wf.object).filter(([k]) => k !== 'stage_id'), a.field || '', { onchange: (e) => (a.field = e.target.value) }); a.field = f.value; return [lab('Property', f), lab('Value', inp('value', 'Leave empty to clear'))]; }
-      case 'set_owner': return [lab('New owner', sel([['', 'No owner'], ...S.members.filter((m) => m.active).map((m) => [m.id, m.name || m.email])], a.member_id || '', { onchange: (e) => (a.member_id = e.target.value) }))];
-      case 'add_note': return [lab('Note', area('body', 'e.g. Sent welcome pack'))];
-      case 'delay': return [h('div', { style: 'display:flex;gap:8px;align-items:center' }, inp('days', '0', 'number'), 'days', inp('hours', '0', 'number'), 'hours')];
-      case 'if': a.conditions = a.conditions || []; return [h('div', { class: 'dim', style: 'font-size:12.5px' }, 'Stop here unless all of these are true when this step runs:'), condRows(wf.object, a.conditions)];
+      case 'send_email': f = [lab('From', pick((st?.send_as || []).map((x) => [x.email, x.email]), 'from', st?.send_as?.[0]?.email)), lab('To', pick([['record', 'The person on the record'], ['owner', 'The record owner']], 'to', 'record')), lab('Subject', inp('subject', 'Subject')), lab('Message', area('body', 'Hi {first_name},')), phBar()]; break;
+      case 'notify': f = [lab('Who', pick(members, 'member_id', 'owner')), lab('Subject', inp('subject', 'e.g. New enquiry from {company}')), lab('Message', area('body', 'A link to the record is added automatically.')), phBar()]; break;
+      case 'create_task': f = [lab('Title', inp('title', 'e.g. Call {full_name}')), lab('Due in (days)', inp('due_days', '0', 'number')), lab('Assign to', pick(members, 'assignee', 'owner')), lab('Notes', area('notes', 'Optional')), phBar()]; break;
+      case 'enroll': f = [lab('Sequence', pick([['', 'Choose…'], ...seqs.map((s) => [s.id, `${s.name} (${OBJ[s.object].many.toLowerCase()})`])], 'sequence_id')), seqs.length ? null : h('p', { class: 'dim', style: 'margin:0' }, 'You have no sequences yet. Create one under Automation → Sequences.')]; break;
+      case 'unenroll': f = [lab('From', pick([['', 'All sequences'], ...seqs.map((s) => [s.id, s.name])], 'sequence_id'))]; break;
+      case 'set_stage': f = [lab('Stage', pick([['', 'Choose…'], ...stageOptions(wf.object)], 'stage_id'))]; break;
+      case 'set_property': f = [lab('Property', pick(fieldOptions(wf.object).filter(([k]) => k !== 'stage_id'), 'field')), lab('Value', inp('value', 'Leave empty to clear'))]; break;
+      case 'set_owner': f = [lab('New owner', pick([['', 'No owner'], ...S.members.filter((m) => m.active).map((m) => [m.id, m.name || m.email])], 'member_id'))]; break;
+      case 'add_note': f = [lab('Note', area('body', 'e.g. Sent welcome pack')), phBar()]; break;
+      case 'delay': f = [h('div', { style: 'display:flex;gap:8px;align-items:center' }, inp('days', '0', 'number'), 'days', inp('hours', '0', 'number'), 'hours')]; break;
+      case 'if': a.conditions = a.conditions || []; f = [h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, 'Checked when the workflow reaches this step. If any is false, the workflow ends here.'), condRows(wf.object, a.conditions, drawCanvas)]; break;
     }
-    return [];
+    const i = wf.actions.indexOf(a);
+    return h('div', { class: 'stack', style: 'gap:12px' }, h('div', { class: 'plabel', style: 'display:flex;align-items:center;gap:8px' }, h('span', { class: 'fic sm ' + (FLOW_TONE[a.type] || '') }, flowIco(a.type)), `Step ${i + 1}: ${actLabel(a.type)}`), ...f.filter(Boolean),
+      h('div', { style: 'display:flex;gap:6px;margin-top:6px' },
+        h('button', { class: 'btn sm ghost', disabled: i === 0, onclick: () => { [wf.actions[i - 1], wf.actions[i]] = [wf.actions[i], wf.actions[i - 1]]; selected = i - 1; draw(); } }, '↑ Move up'),
+        h('button', { class: 'btn sm ghost', disabled: i === wf.actions.length - 1, onclick: () => { [wf.actions[i + 1], wf.actions[i]] = [wf.actions[i], wf.actions[i + 1]]; selected = i + 1; draw(); } }, '↓ Move down'),
+        h('button', { class: 'btn sm danger', style: 'margin-left:auto', onclick: () => { wf.actions.splice(i, 1); selected = 'trigger'; draw(); } }, 'Delete step')));
   }
-  function drawActions() {
-    actEl.replaceChildren(...wf.actions.map((a, i) => h('div', { class: 'card stepcard' + (a.type === 'delay' ? ' delay' : '') }, h('div', { class: 'hd' }, h('h3', {}, `${i + 1}.`),
-      sel(ACTIONS, a.type, { style: 'width:auto', onchange: (e) => { wf.actions[i] = { type: e.target.value }; drawActions(); } }),
-      h('span', { style: 'margin-left:auto;display:flex;gap:4px' }, h('button', { class: 'icon-btn', 'aria-label': 'Move up', onclick: () => { if (i) { [wf.actions[i - 1], wf.actions[i]] = [wf.actions[i], wf.actions[i - 1]]; drawActions(); } } }, ico('up')),
-        h('button', { class: 'icon-btn', 'aria-label': 'Move down', onclick: () => { if (i < wf.actions.length - 1) { [wf.actions[i + 1], wf.actions[i]] = [wf.actions[i], wf.actions[i + 1]]; drawActions(); } } }, ico('down')),
-        h('button', { class: 'icon-btn', 'aria-label': 'Delete action', onclick: () => { wf.actions.splice(i, 1); drawActions(); } }, ico('trash')))),
-      h('div', { class: 'bd formgrid2' }, actionForm(a, i)))),
-    h('div', {}, sel([['', '+ Add an action…'], ...ACTIONS], '', { style: 'width:auto', onchange: (e) => { if (e.target.value) { wf.actions.push({ type: e.target.value }); drawActions(); } } })));
+  function runsPanel() {
+    return runs.length ? h('div', { class: 'assoc' }, runs.map((r) => h('details', { class: 'run' },
+      h('summary', {}, h('a', { href: recUrl(r.entity_type, r.entity_id) }, titles.get(r.id) || OBJ[r.entity_type]?.one), ' ', chipFor(RUN_STATUS, r.status), h('span', { class: 'dim', style: 'font-size:12px;margin-left:6px' }, fmtDT(r.created_at))),
+      h('ul', { class: 'dim', style: 'font-size:12.5px;margin:6px 0 0;padding-left:18px' }, (r.log || []).map((l) => h('li', {}, fmtDT(l.at) + ' · ' + l.msg))))))
+      : h('p', { class: 'dim', style: 'margin:0' }, isNew ? 'Save and turn it on to start.' : 'No runs yet. Workflows check for new activity every 5 minutes.');
   }
-  function drawAll() { drawTrigger(); condEl.replaceChildren(condRows(wf.object, wf.conditions)); drawActions(); }
-  drawAll();
+  function drawPanel() {
+    const body = tab === 'runs' ? runsPanel() : selected === 'trigger' ? triggerEditor() : wf.actions[selected] ? actionEditor(wf.actions[selected]) : triggerEditor();
+    panel.replaceChildren(panelTabs([['edit', selected === 'trigger' ? 'Trigger' : 'Step'], !isNew && ['runs', `Runs (${runs.length})`]], tab, (k) => { tab = k; draw(); }), h('div', { class: 'pbody' }, body));
+  }
+  function draw() { drawCanvas(); drawPanel(); }
+  reEnroll.addEventListener('change', drawCanvas);
+  draw();
   async function save() {
-    if (!name.value.trim()) return toast('Give the workflow a name', 'err');
-    if (!wf.actions.length) return toast('Add at least one action', 'err');
-    for (const a of wf.actions) {
-      if (a.type === 'enroll' && !a.sequence_id) return toast('Choose a sequence for "Enrol in a sequence"', 'err');
-      if (a.type === 'set_stage' && !a.stage_id) return toast('Choose a stage for "Move to a stage"', 'err');
-      if (a.type === 'send_email' && !(a.subject || '').trim()) return toast('Emails need a subject', 'err');
+    if (!name.value.trim()) { name.focus(); return toast('Give the workflow a name', 'err'); }
+    if (!wf.actions.length) return toast('Add at least one step', 'err');
+    for (const [i, a] of wf.actions.entries()) {
+      const bad = (a.type === 'enroll' && !a.sequence_id && 'Choose a sequence') || (a.type === 'set_stage' && !a.stage_id && 'Choose a stage') || (a.type === 'send_email' && !(a.subject || '').trim() && 'Emails need a subject');
+      if (bad) { selected = i; tab = 'edit'; draw(); return toast(`Step ${i + 1}: ${bad}`, 'err'); }
       if (a.type === 'send_email' && !a.from) a.from = st?.send_as?.[0]?.email;
     }
-    const row = { name: name.value.trim(), object: wf.object, trigger: wf.trigger, conditions: wf.conditions, actions: wf.actions, re_enroll: reEnroll.checked, active: active.checked };
+    const row = { name: name.value.trim(), object: wf.object, trigger: wf.trigger, conditions: wf.conditions, actions: wf.actions, re_enroll: reEnroll.checked, active: active.input.checked };
     const saved = isNew ? await q(sb.from('crm_workflows').insert({ ...row, created_by: S.me.id }).select().single()) : await q(sb.from('crm_workflows').update(row).eq('id', id).select().single());
-    toast(active.checked ? 'Saved. The workflow is on.' : 'Saved. Turn it on when you\'re ready.');
+    toast(active.input.checked ? 'Saved. The workflow is on.' : 'Saved. Switch it on when you\'re ready.');
     if (isNew) location.hash = '#/automation/workflow/' + saved.id; else route();
   }
-  const titles = new Map(); await Promise.all(runs.map(async (r) => titles.set(r.id, await fetchTitle(r.entity_type, r.entity_id).catch(() => ''))));
-  return h('div', {}, h('div', { class: 'crumbs' }, h('a', { href: '#/automation/workflows' }, '← Workflows')),
-    h('div', { class: 'top' }, h('h1', {}, isNew ? 'New workflow' : wf.name),
+  return h('div', { class: 'flowpage' }, h('div', { class: 'crumbs' }, h('a', { href: '#/automation/workflows' }, '← Workflows')),
+    h('div', { class: 'top' }, name, active.el,
       !isNew ? h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox('Delete this workflow?', 'Its history is deleted too. This can\'t be undone.'))) return; await q(sb.from('crm_workflows').delete().eq('id', id)); location.hash = '#/automation/workflows'; } }, 'Delete') : null,
       h('button', { class: 'btn pri', onclick: save }, 'Save')),
-    h('div', { class: 'grid2 seqgrid' },
-      h('div', { class: 'stack' },
-        h('div', { class: 'card' }, h('div', { class: 'bd formgrid2' }, h('label', { class: 'f full' }, h('span', {}, 'Name'), name), h('label', { class: 'f' }, h('span', {}, 'Runs on'), obj),
-          h('label', { class: 'chk full' }, active, 'Workflow is on'), h('label', { class: 'chk full' }, reEnroll, 'Can run again for the same record (otherwise once per record)'))),
-        h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Trigger')), h('div', { class: 'bd stack', style: 'gap:10px' }, trigEl,
-          h('div', {}, h('div', { class: 'dim', style: 'font-size:12.5px;margin-bottom:6px' }, 'Only if all of these are true (optional):'), condEl))),
-        h('div', {}, h('h3', { style: 'margin:6px 0 8px' }, 'Then'), phBar(), actEl)),
-      h('div', { class: 'stack' },
-        h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Recent runs')), h('div', { class: 'bd' }, runs.length ? h('div', { class: 'assoc' }, runs.map((r) => h('details', { class: 'run' },
-          h('summary', {}, h('a', { href: recUrl(r.entity_type, r.entity_id) }, titles.get(r.id) || OBJ[r.entity_type]?.one), ' ', chipFor(RUN_STATUS, r.status), h('span', { class: 'dim', style: 'font-size:12px;margin-left:6px' }, fmtDT(r.created_at))),
-          h('ul', { class: 'dim', style: 'font-size:12.5px;margin:6px 0 0;padding-left:18px' }, (r.log || []).map((l) => h('li', {}, fmtDT(l.at) + ' · ' + l.msg)))))) : h('span', { class: 'dim' }, isNew ? 'Save and turn it on to start.' : 'No runs yet. Workflows check for new activity every 5 minutes.'))))));
+    h('div', { class: 'flowgrid' }, h('div', { class: 'flowwrap' }, canvas), panel));
 }
+
 
 function viewLogin(msg) {
   const email = h('input', { type: 'email', placeholder: 'you@buhat.co', autocomplete: 'email', required: true });
