@@ -110,6 +110,11 @@ input,select,textarea{font:16px var(--fb);padding:12px 14px;border-radius:12px;b
 textarea{min-height:120px;resize:vertical}
 .msg{grid-column:1/-1;font-size:15px;color:var(--soft)}
 .msg:empty{display:none}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.apply form{color:var(--ink);margin-top:8px}
+.apply form .msg{color:var(--soft)}
+form .msg.err{color:#b3261e}
+form button:disabled{opacity:.6;cursor:wait}
 .other{margin-top:20px;border:1.5px dashed var(--line);border-radius:20px;padding:22px 28px;display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between}.other p{color:var(--soft);margin-top:4px}
 .b-blue{background:var(--p);color:#fff}.b-blue:hover{background:var(--deep)}
 footer{background:var(--foot);color:var(--onsoft);font-size:14px}
@@ -260,9 +265,24 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
         <li>Stable internet with a backup connection</li>
         <li>Willingness to work your client's business hours, including night shifts</li>
       </ul>
-      <p>Send your CV, the role you want and a short voice or video introduction to</p>
+      <p>Apply with the form below. Prefer email? Send your CV and the role you want to</p>
       <p class="mail"><a href="mailto:hr@buhat.co?subject=Application" style="text-decoration:none">hr@buhat.co</a></p>
     </div>
+    <form id="appf" class="full" novalidate>
+      <h3 class="full" style="margin:0;font:var(--wd) 24px/1.2 var(--fd);letter-spacing:var(--tr)">Apply now</h3>
+      <label>First name<input id="a-first" name="first_name" required autocomplete="given-name"></label>
+      <label>Last name<input id="a-last" name="last_name" autocomplete="family-name"></label>
+      <label>Email<input id="a-email" name="email" type="email" required autocomplete="email"></label>
+      <label>Mobile or WhatsApp<input id="a-phone" name="phone" type="tel" autocomplete="tel"></label>
+      <label>Role you want<select id="a-role" name="role"><option>Virtual assistant</option><option>Executive assistant</option><option>Sales development rep</option><option>Appointment setter</option><option>Customer service agent</option><option>Technical support</option><option>Other remote role</option></select></label>
+      <label>Years of relevant experience<input id="a-exp" name="years_experience" type="number" min="0" max="50" step="0.5" inputmode="decimal"></label>
+      <label>When can you start?<select id="a-avail" name="availability"><option>Immediately</option><option>Within 2 weeks</option><option>Within a month</option><option>Later</option></select></label>
+      <label>CV (PDF or Word, up to 5 MB)<input id="a-cv" name="cv" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+      <label class="full">Tell us about yourself<textarea id="a-msg" name="message" placeholder="Your experience, the tools you know, and a link to a short voice or video intro if you have one"></textarea></label>
+      <label class="hp" aria-hidden="true">Leave this empty<input id="a-hp" name="website_hp" tabindex="-1" autocomplete="off"></label>
+      <div class="full"><button class="btn b-blue" type="submit">Send application</button></div>
+      <p class="msg" id="a-out" role="status"></p>
+    </form>
   </div>
 </section>
 
@@ -281,9 +301,10 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
       <label>Your name<input id="f-name" name="name" required autocomplete="name"></label>
       <label>Work email<input id="f-email" name="email" type="email" required autocomplete="email"></label>
       <label>Company<input id="f-co" name="company" autocomplete="organization"></label>
-      <label>Country<select id="f-country" name="country"><option>United Kingdom</option><option>United States</option><option>Australia</option><option>Other</option></select></label>
+      <label>Country<select id="f-country" name="country"><option>United Kingdom</option><option>United States</option><option>Australia</option><option>Canada</option><option>Other</option></select></label>
       <label class="full">Role you need<select id="f-role" name="role"><option>Virtual assistant</option><option>Sales agent</option><option>Customer service agent</option><option>Another role (tell us below)</option><option>Not sure yet</option></select></label>
       <label class="full">Tell us about the work<textarea id="f-msg" name="message" placeholder="Tasks, tools, hours, and how many people"></textarea></label>
+      <label class="hp" aria-hidden="true">Leave this empty<input id="f-hp" name="website_hp" tabindex="-1" autocomplete="off"></label>
       <div class="full"><button class="btn b-blue" type="submit">Send enquiry</button></div>
       <p class="msg" id="f-out" role="status"></p>
     </form>
@@ -359,14 +380,49 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
   setInterval(draw,60000);
   document.getElementById('yr').textContent='© '+new Date().getFullYear();
   const form=document.getElementById('enq'),out=document.getElementById('f-out');
-  form.addEventListener('submit',e=>{
+  const SB='https://vnztvasfojliizflrnix.supabase.co',SBK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZuenR2YXNmb2psaWl6Zmxybml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNDQ4NjAsImV4cCI6MjA5NjkyMDg2MH0.ec2qhBYO58i9Zcmuk9tmZ4faf8epc0UebP8GKnENuGM';
+  const H={apikey:SBK,Authorization:'Bearer '+SBK};
+  const rpc=async(fn,p)=>{const r=await fetch(SB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({p})});if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(m||'Error '+r.status)}return r.json()};
+  const v=id=>document.getElementById(id).value.trim();
+  const okEmail=e=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+  const say=(el,t,err)=>{el.textContent=t;el.classList.toggle('err',!!err)};
+  form.addEventListener('submit',async e=>{
     e.preventDefault();
-    const v=id=>document.getElementById(id).value.trim();
-    if(!v('f-name')||!/^\S+@\S+\.\S+$/.test(v('f-email'))){out.textContent='Please add your name and a valid email so we can reply.';return}
-    const body=`Name: ${v('f-name')}\nEmail: ${v('f-email')}\nCompany: ${v('f-co')}\nCountry: ${v('f-country')}\nRole: ${v('f-role')}\n\n${v('f-msg')}`;
-    const href='mailto:hello@buhat.co?subject='+encodeURIComponent('Hiring enquiry from '+v('f-name'))+'&body='+encodeURIComponent(body);
-    out.textContent='Opening your email app with this enquiry. If nothing opens, email us at hello@buhat.co.';
-    try{window.location.href=href}catch(err){}
+    if(!v('f-name')||!okEmail(v('f-email'))){say(out,'Please add your name and a valid email so we can reply.',1);return}
+    const btn=form.querySelector('button[type=submit]');btn.disabled=true;say(out,'Sending…');
+    try{
+      await rpc('crm_submit_enquiry',{name:v('f-name'),email:v('f-email'),company:v('f-co'),country:v('f-country'),role:v('f-role'),message:v('f-msg'),website_hp:v('f-hp')});
+      say(out,'Thanks, '+v('f-name').split(' ')[0]+'! We got your enquiry and will reply within one business day.');form.reset();
+    }catch(err){
+      const body=`Name: ${v('f-name')}\nEmail: ${v('f-email')}\nCompany: ${v('f-co')}\nCountry: ${v('f-country')}\nRole: ${v('f-role')}\n\n${v('f-msg')}`;
+      say(out,'Sorry, that did not send. Please email us at hello@buhat.co instead. ',1);
+      const a=document.createElement('a');a.href='mailto:hello@buhat.co?subject='+encodeURIComponent('Hiring enquiry from '+v('f-name'))+'&body='+encodeURIComponent(body);a.textContent='Open email with your details';out.append(a);
+    }finally{btn.disabled=false}
+  });
+  const af=document.getElementById('appf'),aout=document.getElementById('a-out');
+  af.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!v('a-first')||!okEmail(v('a-email'))){say(aout,'Please add your first name and a valid email.',1);return}
+    const file=document.getElementById('a-cv').files[0];
+    if(file&&file.size>5*1024*1024){say(aout,'Your CV is over 5 MB. Please upload a smaller PDF or Word file.',1);return}
+    if(file&&!/\.(pdf|docx?)$/i.test(file.name)){say(aout,'Please upload your CV as a PDF or Word file.',1);return}
+    const btn=af.querySelector('button[type=submit]');btn.disabled=true;say(aout,file?'Uploading your CV…':'Sending…');
+    try{
+      let cv=null;
+      if(file&&!v('a-hp')){
+        const id=(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
+        cv='applications/'+id+'/'+file.name.replace(/[^\w.-]+/g,'_').slice(-120);
+        const ext=file.name.split('.').pop().toLowerCase();
+        const type=file.type||{pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}[ext];
+        const r=await fetch(SB+'/storage/v1/object/crm-cvs/'+cv,{method:'POST',headers:{...H,'Content-Type':type,'x-upsert':'false'},body:file});
+        if(!r.ok)throw new Error('upload');
+        say(aout,'Sending…');
+      }
+      await rpc('crm_submit_application',{first_name:v('a-first'),last_name:v('a-last'),email:v('a-email'),phone:v('a-phone'),role:v('a-role'),years_experience:v('a-exp'),availability:v('a-avail'),message:v('a-msg'),cv_path:cv,website_hp:v('a-hp')});
+      say(aout,'Thank you, '+v('a-first')+'! We got your application. If your experience fits an open role, our team will contact you.');af.reset();
+    }catch(err){
+      say(aout,'Sorry, that did not send. Please email your CV to hr@buhat.co instead.',1);
+    }finally{btn.disabled=false}
   });
 }
 </script>
