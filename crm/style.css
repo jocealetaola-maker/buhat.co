@@ -210,3 +210,6 @@ dl.props dd.none{color:var(--faint)}
   .srow select,.srow .act{grid-column:2/-1}
   .frow{grid-template-columns:1fr 1fr}
 }
+.formgrid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.formgrid2 .full{grid-column:1/-1}
+@media (max-width:860px){.formgrid2{grid-template-columns:1fr}}

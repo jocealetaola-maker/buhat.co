@@ -1,8 +1,10 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { renderInvoice, INVOICE_CSS } from './invoice.js';
 
 const SB_URL = 'https://vnztvasfojliizflrnix.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZuenR2YXNmb2psaWl6Zmxybml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNDQ4NjAsImV4cCI6MjA5NjkyMDg2MH0.ec2qhBYO58i9Zcmuk9tmZ4faf8epc0UebP8GKnENuGM';
 const sb = window.__CRM_CLIENT__ || createClient(SB_URL, SB_KEY, { auth: { storageKey: 'buhat-crm-auth' } });
+document.head.append(Object.assign(document.createElement('style'), { textContent: INVOICE_CSS }));
 
 /* ---------------- tiny DOM helpers ---------------- */
 const app = document.getElementById('app');
@@ -37,6 +39,7 @@ const I = {
   stage: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  billing: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
 };
 const ico = (n) => svg(I[n] || I.note);
@@ -95,7 +98,7 @@ const optList = (o) => (o || []).map((x) => (Array.isArray(x) ? { v: x[0], l: x[
 /* ---------------- state + object model ---------------- */
 const S = { me: null, members: [], pipelines: [], stages: [], fields: [], openTasks: 0 };
 const CUR = ['USD', 'GBP', 'AUD', 'CAD', 'EUR', 'PHP'];
-const JOB_STATUS = [['open', 'Open'], ['on_hold', 'On hold'], ['filled', 'Filled'], ['closed', 'Closed']];
+const JOB_STATUS = [['requested', 'Requested by client'], ['open', 'Open'], ['on_hold', 'On hold'], ['filled', 'Filled'], ['closed', 'Closed']];
 const owner = { key: 'owner_id', label: 'Owner', type: 'owner' };
 const OBJ = {
   lead: { t: 'crm_leads', one: 'Lead', many: 'Leads', route: 'leads', board: true,
@@ -111,13 +114,18 @@ const OBJ = {
     search: (r) => [personName(r), r.email, r.phone, r.role, r.country, r.source].join(' '),
     core: [{ key: 'first_name', label: 'First name', type: 'text', required: 1 }, { key: 'last_name', label: 'Last name', type: 'text' },
       { key: 'email', label: 'Email', type: 'email' }, { key: 'phone', label: 'Phone', type: 'phone' }, { key: 'role', label: 'Role applied for', type: 'text' },
-      { key: 'country', label: 'Country', type: 'text', dflt: 'Philippines' }, { key: 'source', label: 'Source', type: 'text' }, owner] },
+      { key: 'country', label: 'Country', type: 'text', dflt: 'Philippines' }, { key: 'source', label: 'Source', type: 'text' }, owner,
+      { key: 'headline', label: 'Headline (clients see this)', type: 'text', full: 1 }, { key: 'summary', label: 'Summary (clients see this)', type: 'textarea' },
+      { key: 'video_url', label: 'Intro video link', type: 'url', full: 1 }] },
   placement: { t: 'crm_placements', one: 'Placement', many: 'Placements', route: 'placements', board: true,
     sel: '*,applicant:crm_applicants(id,first_name,last_name,role),job:crm_jobs(id,title,company:crm_companies(id,name))',
     title: (r) => personName(r.applicant) || 'Applicant', sub: (r) => [r.job?.title, r.job?.company?.name].filter(Boolean).join(' · '),
     search: (r) => [personName(r.applicant), r.job?.title, r.job?.company?.name].join(' '),
     core: [{ key: 'applicant_id', label: 'Applicant', type: 'ref', ref: 'applicant', required: 1 }, { key: 'job_id', label: 'Job', type: 'ref', ref: 'job', required: 1 },
-      { key: 'start_date', label: 'Start date', type: 'date' }, owner] },
+      { key: 'start_date', label: 'Start date', type: 'date' }, owner,
+      { key: 'client_rate', label: 'Client rate per hour (client currency)', type: 'number' }, { key: 'talent_rate', label: 'Talent pay per hour', type: 'number' },
+      { key: 'talent_currency', label: 'Talent pay currency', type: 'select', options: CUR, dflt: 'USD', nullable: 0 },
+      { key: 'shared_with_client', label: 'Show to client in their portal', type: 'checkbox' }] },
   job: { t: 'crm_jobs', one: 'Job', many: 'Jobs', route: 'jobs', sel: '*,company:crm_companies(id,name)',
     title: (r) => r.title, sub: (r) => [r.company?.name, optList(JOB_STATUS).find((o) => o.v === r.status)?.l].filter(Boolean).join(' · '),
     search: (r) => [r.title, r.company?.name, r.status].join(' '),
@@ -129,12 +137,14 @@ const OBJ = {
     search: (r) => [personName(r), r.email, r.phone, r.company?.name, r.job_title].join(' '),
     core: [{ key: 'first_name', label: 'First name', type: 'text', required: 1 }, { key: 'last_name', label: 'Last name', type: 'text' },
       { key: 'email', label: 'Email', type: 'email' }, { key: 'phone', label: 'Phone', type: 'phone' }, { key: 'job_title', label: 'Job title', type: 'text' },
-      { key: 'company_id', label: 'Company', type: 'ref', ref: 'company' }, owner] },
+      { key: 'company_id', label: 'Company', type: 'ref', ref: 'company' }, owner,
+      { key: 'portal_access', label: 'Client portal access', type: 'checkbox' }] },
   company: { t: 'crm_companies', one: 'Company', many: 'Companies', route: 'companies', sel: '*',
     title: (r) => r.name, sub: (r) => [r.country, r.website].filter(Boolean).join(' · '),
     search: (r) => [r.name, r.country, r.website].join(' '),
     core: [{ key: 'name', label: 'Company name', type: 'text', required: 1, full: 1 }, { key: 'website', label: 'Website', type: 'url' },
-      { key: 'country', label: 'Country', type: 'text' }, { key: 'phone', label: 'Phone', type: 'phone' }, owner] },
+      { key: 'country', label: 'Country', type: 'text' }, { key: 'phone', label: 'Phone', type: 'phone' }, owner,
+      { key: 'currency', label: 'Billing currency', type: 'select', options: CUR, dflt: 'USD', nullable: 0 }, { key: 'billing_email', label: 'Billing email', type: 'email' }] },
 };
 const ROUTE2OBJ = Object.fromEntries(Object.entries(OBJ).map(([k, o]) => [o.route, k]));
 const customFields = (obj) => S.fields.filter((f) => f.object === obj).sort((a, b) => a.position - b.position);
@@ -329,7 +339,7 @@ async function editRecord(obj, row, presets = {}) {
 let mainEl;
 function shell() {
   const nav = [['home', 'Home', 'home'], ['leads', 'Leads', 'lead'], ['applicants', 'Applicants', 'applicant'], ['placements', 'Placements', 'placement'],
-    ['jobs', 'Jobs', 'job'], ['contacts', 'Contacts', 'contact'], ['companies', 'Companies', 'company'], ['tasks', 'Tasks', 'task']];
+    ['jobs', 'Jobs', 'job'], ['contacts', 'Contacts', 'contact'], ['companies', 'Companies', 'company'], ['tasks', 'Tasks', 'task'], ['billing', 'Billing', 'billing']];
   mainEl = h('main', { class: 'main', id: 'main' });
   app.replaceChildren(h('div', { class: 'shell' },
     h('aside', { class: 'side' },
@@ -363,6 +373,8 @@ async function route() {
     else if (ROUTE2OBJ[top]) view = await viewCollection(ROUTE2OBJ[top], parts[1]);
     else if (top === 'r' && OBJ[parts[1]] && parts[2]) view = await viewRecord(parts[1], parts[2]);
     else if (top === 'tasks') view = await viewTasks();
+    else if (top === 'billing') view = await viewBilling(parts[1] || 'timesheets');
+    else if (top === 'invoice' && parts[1]) view = await viewInvoice(parts[1]);
     else if (top === 'settings' && isAdmin()) view = await viewSettings(parts[1] || 'pipelines', parts[2]);
     else view = h('div', { class: 'empty' }, 'Page not found. ', h('a', { href: '#/home' }, 'Go home'));
     if (!stale()) { mainEl.replaceChildren(view); window.scrollTo(0, 0); }
@@ -573,7 +585,9 @@ async function viewRecord(obj, id) {
     }), h('div', {}, h('dt', {}, 'Created'), h('dd', {}, fmtDT(r.created_at))))));
 
   const left = h('div', { class: 'stack' }, about);
-  if (obj === 'applicant') left.append(cvCard(r, reload));
+  if (obj === 'applicant') left.append(cvCard(r, reload), await docsCard(r), payoutCard(r));
+  if (obj === 'placement') left.append(await placementBilling(r, reload));
+  if (obj === 'contact') left.append(portalCard(r));
   left.append(...(await associations(obj, r, reload)));
 
   const right = h('div', { class: 'stack' }, await tasksCard(obj, id), await timeline(obj, id));
@@ -748,11 +762,12 @@ async function timeline(obj, id) {
 
 /* ---------------- settings ---------------- */
 async function viewSettings(tab, sub) {
-  const tabs = [['pipelines', 'Pipelines & stages'], ['properties', 'Properties'], ['team', 'Team'], ['forms', 'Website forms']];
+  const tabs = [['pipelines', 'Pipelines & stages'], ['properties', 'Properties'], ['team', 'Team'], ['billing', 'Billing details'], ['forms', 'Website forms']];
   let body;
   if (tab === 'pipelines') body = settingsPipelines(sub || 'lead');
   else if (tab === 'properties') body = settingsProps(sub || 'lead');
   else if (tab === 'team') body = settingsTeam();
+  else if (tab === 'billing') body = await settingsBilling();
   else body = settingsForms();
   return h('div', {}, h('div', { class: 'top' }, h('h1', {}, 'Settings')),
     h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#/settings/' + k, class: tab === k ? 'on' : '' }, l))), body);
@@ -886,6 +901,146 @@ function settingsForms() {
     h('ul', {}, h('li', {}, h('b', {}, 'Hiring enquiry'), ' (the "Tell us who you need" form) creates a company, a contact and a lead in the first stage of your first Leads pipeline, plus a task to reply within a day.'),
       h('li', {}, h('b', {}, 'Job application'), ' (the "Apply" form) creates an applicant in the first stage of your first Applicants pipeline, with their CV attached.')),
     h('p', { class: 'dim', style: 'margin-bottom:0' }, 'To change which pipeline the forms use, move that pipeline to the top by renaming or deleting others. Spam protection: a hidden honeypot field and a limit of 3 submissions per email per hour.')));
+}
+
+/* ---------------- portal + billing (team side) ---------------- */
+const PORTAL_URL = new URL('../portal/', location.href.split('#')[0]).href;
+const hrsFmt = (m) => { m = Number(m) || 0; const hh = Math.floor(m / 60), mm = m % 60; return hh + 'h' + (mm ? ' ' + String(mm).padStart(2, '0') + 'm' : ''); };
+const TS_STATUS = { draft: ['Not submitted', 'grey'], submitted: ['Waiting for client', 'peach'], approved: ['Approved', ''], queried: ['Queried', 'peach'] };
+const INV_STATUS = { draft: ['Draft', 'grey'], sent: ['Unpaid', 'peach'], paid: ['Paid', ''], void: ['Void', 'grey'] };
+const chipFor = (map, k) => { const v = map[k] || [k, 'grey']; return h('span', { class: 'chip ' + v[1] }, v[0]); };
+const DOC_KIND = { cv: 'CV', id: 'Government ID', nbi: 'NBI clearance', internet: 'Proof of internet speed', certificate: 'Certificate', other: 'Other' };
+async function openFile(path) {
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from('crm-cvs').createSignedUrl(path, 300);
+  if (error) { w?.close(); return toast(error.message, 'err'); }
+  if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+}
+async function docsCard(r) {
+  const wrap = h('div', { class: 'card' });
+  async function draw() {
+    const ds = await q(sb.from('crm_documents').select('*').eq('applicant_id', r.id).order('created_at', { ascending: false }));
+    const setSt = async (d, status) => {
+      let note = null;
+      if (status === 'rejected') { const t = h('textarea', { placeholder: 'Tell them what to fix (they will see this)' }); if (!(await modal('Ask for a new upload', [h('div', { class: 'full' }, t)], [{ label: 'Cancel', value: false }, { label: 'Send', cls: 'pri', value: true }]))) return; note = t.value.trim() || null; }
+      await q(sb.from('crm_documents').update({ status, note }).eq('id', d.id)); draw();
+    };
+    wrap.replaceChildren(h('div', { class: 'hd' }, h('h3', {}, 'Documents')), h('div', { class: 'bd' }, ds.length ? ds.map((d) => h('div', { class: 'task', style: 'align-items:center' },
+      h('div', { style: 'flex:1;min-width:0' }, h('div', { class: 'tt' }, DOC_KIND[d.kind] || d.kind), h('div', { class: 'tm' }, h('button', { class: 'linkbtn', onclick: () => openFile(d.path) }, d.name), ' · ' + fmtDate(d.created_at))),
+      d.status === 'submitted' ? [h('button', { class: 'btn sm', onclick: () => setSt(d, 'approved') }, 'Approve'), h('button', { class: 'btn sm', onclick: () => setSt(d, 'rejected') }, 'Reject')]
+        : h('span', { class: 'chip ' + (d.status === 'approved' ? '' : 'peach') }, d.status === 'approved' ? 'Approved' : 'Rejected')))
+      : h('span', { class: 'dim' }, 'Nothing uploaded yet. Talent upload documents in the portal.')));
+  }
+  await draw(); return wrap;
+}
+function payoutCard(r) {
+  const p = r.payout || {};
+  return h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Payout details')), h('div', { class: 'bd' },
+    p.details ? [h('div', { class: 'tt' }, [p.method, p.account_name].filter(Boolean).join(' · ')), h('div', { style: 'white-space:pre-wrap' }, p.details)]
+      : h('span', { class: 'dim' }, 'Not added yet. Talent add these in the portal.'),
+    h('p', { class: 'dim', style: 'font-size:12.5px;margin-bottom:0' }, 'Talent portal: ', h('a', { href: PORTAL_URL, target: '_blank' }, PORTAL_URL), ' (they sign in with ', r.email || 'their email', ').')));
+}
+function portalCard(r) {
+  const on = r.portal_access && r.company_id && r.email;
+  return h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Client portal')), h('div', { class: 'bd' },
+    on ? [h('p', { style: 'margin-top:0' }, 'This contact can sign in at ', h('a', { href: PORTAL_URL, target: '_blank' }, PORTAL_URL), ' with ', h('b', {}, r.email), '.'),
+      h('button', { class: 'btn sm', onclick: () => { navigator.clipboard?.writeText(`Hi ${r.first_name}, you can now review candidates, approve timesheets and see invoices in the buhat client portal: ${PORTAL_URL} Sign in with ${r.email} and we'll email you a sign-in link.`); toast('Invite message copied'); } }, 'Copy invite message')]
+      : h('span', { class: 'dim' }, !r.email ? 'Add an email first.' : !r.company_id ? 'Link this contact to a company first.' : 'Turn on "Client portal access" with Edit to let them see shortlisted candidates, timesheets and invoices for ' + (r.company?.name || 'their company') + '.')));
+}
+async function placementBilling(r, reload) {
+  const co = r.job?.company_id ? await q(sb.from('crm_companies').select('currency').eq('id', r.job.company_id).maybeSingle()) : null;
+  const cur = co?.currency || 'USD';
+  const ts = await q(sb.from('crm_timesheets').select('*, entries:crm_time_entries(minutes)').eq('placement_id', r.id).order('week_start', { ascending: false }).limit(26));
+  const margin = r.client_rate != null && r.talent_rate != null && cur === r.talent_currency ? r.client_rate - r.talent_rate : null;
+  const CST = { interview_requested: 'Client requested an interview', hire_requested: 'Client wants to hire', passed: 'Client passed' };
+  return h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Client & billing')), h('div', { class: 'bd' },
+    h('dl', { class: 'props' },
+      h('div', {}, h('dt', {}, 'Client rate'), h('dd', {}, r.client_rate != null ? money(r.client_rate, cur) + ' / hour' : '—')),
+      h('div', {}, h('dt', {}, 'Talent pay'), h('dd', {}, r.talent_rate != null ? money(r.talent_rate, r.talent_currency) + ' / hour' : '—')),
+      margin != null ? h('div', {}, h('dt', {}, 'Your margin'), h('dd', {}, h('b', {}, money(margin, cur) + ' / hour'), r.client_rate ? ` (${Math.round((margin / r.client_rate) * 100)}%)` : '')) : null,
+      h('div', {}, h('dt', {}, 'In client portal'), h('dd', {}, r.shared_with_client ? 'Shown' : 'Hidden (turn on with Edit)')),
+      r.client_status ? h('div', {}, h('dt', {}, 'Client response'), h('dd', {}, CST[r.client_status] || r.client_status, r.client_feedback ? h('div', { class: 'dim' }, '"' + r.client_feedback + '"') : null)) : null),
+    h('h3', { style: 'margin:16px 0 4px' }, 'Timesheets'),
+    ts.length ? ts.map((t) => h('div', { class: 'task', style: 'align-items:center' },
+      h('div', { style: 'flex:1' }, h('div', { class: 'tt' }, 'Week of ' + fmtDate(t.week_start)), t.client_note ? h('div', { class: 'tm' }, 'Client: ' + t.client_note) : null),
+      h('b', {}, hrsFmt(t.entries.reduce((a, e) => a + e.minutes, 0))), chipFor(TS_STATUS, t.status),
+      t.status === 'submitted' || t.status === 'queried' ? h('button', { class: 'btn sm', title: 'Approve on the client\'s behalf', onclick: async () => {
+        await q(sb.from('crm_timesheets').update({ status: 'approved', approved_at: new Date().toISOString(), approved_by: (S.me.name || S.me.email) + ' (buhat)' }).eq('id', t.id)); toast('Approved'); reload();
+      } }, 'Approve') : null))
+      : h('span', { class: 'dim' }, 'No time logged yet. Talent log time in the portal once this placement is in a "won" stage (e.g. Placed).')));
+}
+
+async function viewBilling(tab) {
+  const tabs = h('div', { class: 'tabs' }, [['timesheets', 'Timesheets'], ['invoices', 'Client invoices'], ['payouts', 'Talent payouts']].map(([k, l]) => h('a', { href: '#/billing/' + k, class: tab === k ? 'on' : '' }, l)));
+  const settings = (await q(sb.from('crm_settings').select('data').eq('id', 1).maybeSingle()))?.data || {};
+  let body;
+  if (tab === 'timesheets') {
+    const ts = await q(sb.from('crm_timesheets').select('*, entries:crm_time_entries(minutes), placement:crm_placements(id, client_rate, applicant:crm_applicants(first_name,last_name), job:crm_jobs(title, company:crm_companies(name,currency)))')
+      .neq('status', 'draft').order('week_start', { ascending: false }).limit(500));
+    const unbilled = ts.filter((t) => t.status === 'approved' && !t.client_invoice_id);
+    const waiting = ts.filter((t) => t.status === 'submitted' || t.status === 'queried');
+    const row = (t) => h('tr', { class: 'rw', onclick: () => (location.hash = recUrl('placement', t.placement.id)) },
+      h('td', { class: 't' }, personName(t.placement.applicant)), h('td', {}, [t.placement.job?.title, t.placement.job?.company?.name].filter(Boolean).join(' · ')),
+      h('td', {}, fmtDate(t.week_start)), h('td', {}, hrsFmt(t.entries.reduce((a, e) => a + e.minutes, 0))), h('td', {}, chipFor(TS_STATUS, t.status)),
+      h('td', {}, t.client_invoice_id ? 'Billed' : t.status === 'approved' ? 'Ready to bill' : ''));
+    const table = (rows) => rows.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Talent', 'Placement', 'Week of', 'Hours', 'Status', 'Billing'].map((x) => h('th', {}, x)))), h('tbody', {}, rows.map(row)))) : h('div', { class: 'card empty' }, 'None.');
+    body = h('div', { class: 'stack' },
+      h('div', { class: 'card' }, h('div', { class: 'bd', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' },
+        h('div', { style: 'flex:1;min-width:240px' }, h('b', {}, unbilled.length + ' approved timesheet' + (unbilled.length === 1 ? '' : 's') + ' ready to bill.'),
+          h('div', { class: 'dim', style: 'font-size:12.5px' }, `You bill every ${settings.billing_cycle_days || 14} days. Creating invoices makes one invoice per client, in the client's currency. Clients see it in their portal straight away.`)),
+        h('button', { class: 'btn pri', disabled: !unbilled.length, onclick: async () => {
+          const n = await q(sb.rpc('crm_create_client_invoices')); toast(n + ' invoice' + (n === 1 ? '' : 's') + ' created'); location.hash = '#/billing/invoices';
+        } }, 'Create client invoices'))),
+      h('h3', {}, 'Waiting for the client (' + waiting.length + ')'), table(waiting),
+      h('h3', {}, 'Approved'), table(ts.filter((t) => t.status === 'approved')));
+  } else {
+    const kind = tab === 'payouts' ? 'talent' : 'client';
+    const inv = await q(sb.from('crm_invoices').select('*, company:crm_companies(name), applicant:crm_applicants(first_name,last_name,payout)').eq('kind', kind).order('created_at', { ascending: false }).limit(500));
+    const open = inv.filter((i) => i.status === 'sent');
+    const sums = {}; open.forEach((i) => (sums[i.currency] = (sums[i.currency] || 0) + Number(i.total)));
+    body = h('div', { class: 'stack' },
+      h('p', { class: 'subtle', style: 'margin:0' }, kind === 'client'
+        ? 'When a client pays into your Wise account, click "Mark paid". That creates each contractor\'s invoice to buhat under Talent payouts.'
+        : 'Pay these from Wise using each contractor\'s payout details, then click "Mark paid". Talent see the status in their portal.'),
+      Object.keys(sums).length ? h('div', { class: 'stats' }, Object.entries(sums).map(([c, v]) => h('div', { class: 'card stat' }, h('b', {}, money(v, c)), h('span', {}, kind === 'client' ? 'Owed to you' : 'You owe talent')))) : null,
+      inv.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Invoice', kind === 'client' ? 'Client' : 'Contractor', 'Issued', 'Due', 'Amount', 'Status', ''].map((x) => h('th', {}, x)))),
+        h('tbody', {}, inv.map((i) => h('tr', { class: 'rw', onclick: (e) => { if (!e.target.closest('button')) location.hash = '#/invoice/' + i.id; } },
+          h('td', { class: 't' }, i.number), h('td', {}, kind === 'client' ? i.company?.name || '' : personName(i.applicant)), h('td', {}, fmtDate(i.issue_date)), h('td', {}, fmtDate(i.due_date)),
+          h('td', {}, money(i.total, i.currency)), h('td', {}, chipFor(INV_STATUS, i.status)),
+          h('td', { style: 'white-space:nowrap;text-align:right' }, i.status === 'sent' ? [
+            h('button', { class: 'btn sm', onclick: async () => {
+              if (!(await confirmBox(`Mark ${i.number} as paid?`, kind === 'client' ? `Only do this once ${money(i.total, i.currency)} has arrived in Wise. Contractor invoices for these hours are created automatically.` : `Only do this once you have sent ${money(i.total, i.currency)} to ${personName(i.applicant)}.`, 'Mark paid'))) return;
+              const n = await q(sb.rpc('crm_mark_invoice_paid', { p_id: i.id })); toast(kind === 'client' && n ? `Paid. ${n} contractor invoice${n === 1 ? '' : 's'} created.` : 'Marked paid'); route();
+            } }, 'Mark paid'), ' ',
+            h('button', { class: 'btn sm ghost', onclick: async () => { if (!(await confirmBox(`Void ${i.number}?`, 'Its timesheets become billable again.', 'Void'))) return; await q(sb.rpc('crm_void_invoice', { p_id: i.id })); route(); } }, 'Void')] : null))))))
+        : h('div', { class: 'card empty' }, kind === 'client' ? 'No invoices yet. Create them from approved timesheets.' : 'No contractor invoices yet. They appear when a client invoice is marked paid.'));
+  }
+  return h('div', {}, h('div', { class: 'top' }, h('h1', {}, 'Billing')), tabs, body);
+}
+async function viewInvoice(id) {
+  const d = await q(sb.rpc('portal_invoice', { p_id: id }));
+  return h('div', {}, h('div', { class: 'top noprint' }, h('a', { href: '#/billing/' + (d.invoice.kind === 'client' ? 'invoices' : 'payouts'), class: 'btn ghost' }, '← Billing'), h('span', { style: 'flex:1' }),
+    h('button', { class: 'btn pri', onclick: () => window.print() }, 'Download PDF / Print')), renderInvoice(h, d));
+}
+async function settingsBilling() {
+  const row = await q(sb.from('crm_settings').select('data').eq('id', 1).maybeSingle());
+  const d = row?.data || {};
+  const f = { business_name: d.business_name || 'buhat', email: d.email || '', address: d.address || '', tax_id: d.tax_id || '', invoice_prefix: d.invoice_prefix || 'BUH',
+    terms_days: d.terms_days ?? 7, billing_cycle_days: d.billing_cycle_days ?? 14, auto_approve_days: d.auto_approve_days ?? 2 };
+  const ins = {};
+  const field = (k, l, type = 'text', full) => { ins[k] = type === 'textarea' ? Object.assign(h('textarea', {}), { value: f[k] }) : h('input', { type, value: f[k] }); return h('label', { class: 'f' + (full ? ' full' : '') }, h('span', {}, l), ins[k]); };
+  const wise = {}; const wiseRows = CUR.filter((c) => c !== 'PHP').map((c) => { wise[c] = Object.assign(h('textarea', { placeholder: `Your Wise ${c} account details (account holder, number, sort code / routing / BSB…)`, style: 'min-height:70px' }), { value: (d.wise || {})[c] || '' }); return h('label', { class: 'f' }, h('span', {}, c + ' payment details'), wise[c]); });
+  return h('div', { class: 'stack' },
+    h('p', { class: 'subtle', style: 'margin:0' }, 'These details appear on client invoices. Each invoice shows the Wise details for the client\'s currency.'),
+    h('div', { class: 'card' }, h('div', { class: 'bd formgrid2' }, field('business_name', 'Business name'), field('email', 'Billing email'), field('address', 'Business address', 'textarea', 1),
+      field('tax_id', 'Tax ID (optional)'), field('invoice_prefix', 'Invoice number prefix'), field('terms_days', 'Payment due (days)', 'number'), field('billing_cycle_days', 'Billing cycle (days)', 'number'),
+      field('auto_approve_days', 'Auto-approve timesheets after (days, 0 = never)', 'number'))),
+    h('div', { class: 'card' }, h('div', { class: 'bd formgrid2' }, wiseRows)),
+    h('div', {}, h('button', { class: 'btn pri', onclick: async () => {
+      const data = { ...d, wise: Object.fromEntries(Object.entries(wise).map(([c, el]) => [c, el.value.trim()])) };
+      for (const [k, el] of Object.entries(ins)) data[k] = el.type === 'number' ? Number(el.value) || 0 : el.value.trim();
+      await q(sb.from('crm_settings').update({ data, updated_at: new Date().toISOString() }).eq('id', 1)); toast('Saved');
+    } }, 'Save billing details')));
 }
 
 /* ---------------- login ---------------- */
