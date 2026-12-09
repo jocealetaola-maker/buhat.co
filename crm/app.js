@@ -39,6 +39,7 @@ const I = {
   stage: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   billing: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
 };
@@ -339,18 +340,18 @@ async function editRecord(obj, row, presets = {}) {
 let mainEl;
 function shell() {
   const nav = [['home', 'Home', 'home'], ['leads', 'Leads', 'lead'], ['applicants', 'Applicants', 'applicant'], ['placements', 'Placements', 'placement'],
-    ['jobs', 'Jobs', 'job'], ['contacts', 'Contacts', 'contact'], ['companies', 'Companies', 'company'], ['tasks', 'Tasks', 'task'], ['billing', 'Billing', 'billing']];
+    ['jobs', 'Jobs', 'job'], ['contacts', 'Contacts', 'contact'], ['companies', 'Companies', 'company'], ['inbox', 'Inbox', 'mail'], ['tasks', 'Tasks', 'task'], ['billing', 'Billing', 'billing']];
   mainEl = h('main', { class: 'main', id: 'main' });
   app.replaceChildren(h('div', { class: 'shell' },
     h('aside', { class: 'side' },
       h('a', { class: 'brand', href: '#/home' }, logo(28), 'buhat', h('small', {}, 'CRM')),
       h('nav', { class: 'nav' },
-        nav.map(([r, l, i]) => h('a', { href: '#/' + r, 'data-r': r }, ico(i), h('span', { class: 'lbl' }, l), r === 'tasks' ? h('span', { class: 'badge hide', id: 'taskBadge' }) : null)),
+        nav.map(([r, l, i]) => h('a', { href: '#/' + r, 'data-r': r }, ico(i), h('span', { class: 'lbl' }, l), r === 'tasks' ? h('span', { class: 'badge hide', id: 'taskBadge' }) : r === 'inbox' ? h('span', { class: 'badge hide', id: 'mailBadge' }) : null)),
         isAdmin() ? [h('div', { class: 'sep' }), h('a', { href: '#/settings', 'data-r': 'settings' }, ico('settings'), h('span', { class: 'lbl' }, 'Settings'))] : null),
       h('div', { class: 'me' }, h('b', {}, S.me.name || S.me.email), S.me.email, h('br'),
         h('button', { onclick: async () => { await sb.auth.signOut(); location.hash = ''; boot(); } }, 'Sign out'))),
     mainEl));
-  refreshTaskBadge();
+  refreshTaskBadge(); loadMailStatus();
 }
 function logo(n) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -373,6 +374,7 @@ async function route() {
     else if (ROUTE2OBJ[top]) view = await viewCollection(ROUTE2OBJ[top], parts[1]);
     else if (top === 'r' && OBJ[parts[1]] && parts[2]) view = await viewRecord(parts[1], parts[2]);
     else if (top === 'tasks') view = await viewTasks();
+    else if (top === 'inbox') view = await viewInbox(parts[1], parts[2]);
     else if (top === 'billing') view = await viewBilling(parts[1] || 'timesheets');
     else if (top === 'invoice' && parts[1]) view = await viewInvoice(parts[1]);
     else if (top === 'settings' && isAdmin()) view = await viewSettings(parts[1] || 'pipelines', parts[2]);
@@ -590,7 +592,7 @@ async function viewRecord(obj, id) {
   if (obj === 'contact') left.append(portalCard(r));
   left.append(...(await associations(obj, r, reload)));
 
-  const right = h('div', { class: 'stack' }, await tasksCard(obj, id), await timeline(obj, id));
+  const right = h('div', { class: 'stack' }, await tasksCard(obj, id), await emailsCard(obj, r), await timeline(obj, id));
   return h('div', {}, h('div', { class: 'crumbs' }, h('a', { href: '#/' + o.route }, '← ' + o.many)), hd, stageBar, h('div', { class: 'grid2' }, left, right));
 }
 
@@ -762,12 +764,13 @@ async function timeline(obj, id) {
 
 /* ---------------- settings ---------------- */
 async function viewSettings(tab, sub) {
-  const tabs = [['pipelines', 'Pipelines & stages'], ['properties', 'Properties'], ['team', 'Team'], ['billing', 'Billing details'], ['forms', 'Website forms']];
+  const tabs = [['pipelines', 'Pipelines & stages'], ['properties', 'Properties'], ['team', 'Team'], ['billing', 'Billing details'], ['email', 'Email'], ['forms', 'Website forms']];
   let body;
   if (tab === 'pipelines') body = settingsPipelines(sub || 'lead');
   else if (tab === 'properties') body = settingsProps(sub || 'lead');
   else if (tab === 'team') body = settingsTeam();
   else if (tab === 'billing') body = await settingsBilling();
+  else if (tab === 'email') body = await settingsEmail();
   else body = settingsForms();
   return h('div', {}, h('div', { class: 'top' }, h('h1', {}, 'Settings')),
     h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#/settings/' + k, class: tab === k ? 'on' : '' }, l))), body);
@@ -1044,6 +1047,164 @@ async function settingsBilling() {
 }
 
 /* ---------------- login ---------------- */
+/* ---------------- email (Zoho) ---------------- */
+const MAIL = { status: null };
+async function mailFn(action, body = {}) {
+  const { data, error } = await sb.functions.invoke('zoho-mail', { body: { action, ...body } });
+  if (error) {
+    let msg = error.message;
+    try { msg = (await error.context.json()).error || msg; } catch {}
+    toast(msg || 'Email service did not answer', 'err'); throw new Error(msg);
+  }
+  return data;
+}
+async function loadMailStatus() {
+  const { data } = await sb.rpc('crm_mail_status');
+  MAIL.status = data || null;
+  const b = document.getElementById('mailBadge');
+  if (b) { const n = MAIL.status?.unread || 0; b.textContent = n; b.classList.toggle('hide', !n); }
+  return MAIL.status;
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const textToHtml = (t) => '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">' + esc(t).replace(/\n/g, '<br>') + '</div>';
+const mailWho = (e) => e.folder === 'inbox' ? (e.from_name || e.from_email || 'Unknown') : 'To: ' + (e.parties[0] || e.to_addr || '');
+function mailFrame(html) {
+  const f = h('iframe', { class: 'mailframe', sandbox: 'allow-popups allow-popups-to-escape-sandbox allow-same-origin', referrerpolicy: 'no-referrer', title: 'Email' });
+  f.srcdoc = '<!doctype html><meta charset="utf-8"><base target="_blank"><meta http-equiv="Content-Security-Policy" content="script-src \'none\'"><style>body{margin:0;font:14px/1.5 Arial,sans-serif;color:#222;word-wrap:break-word}img{max-width:100%;height:auto}blockquote{margin:8px 0;padding-left:10px;border-left:3px solid #ddd;color:#555}</style>' + (html || '<p style="color:#888">(No text)</p>');
+  f.addEventListener('load', () => { try { f.style.height = Math.min(4000, f.contentDocument.documentElement.scrollHeight + 20) + 'px'; } catch {} });
+  return f;
+}
+async function composeMail(opts = {}) {
+  const st = MAIL.status || (await loadMailStatus());
+  if (!st?.connected) { toast('Connect Zoho first in Settings → Email', 'err'); return false; }
+  const from = h('select', {}, (st.send_as || []).map((a) => h('option', { value: a.email }, a.name ? `${a.name} <${a.email}>` : a.email)));
+  if (opts.from && [...from.options].some((o) => o.value === opts.from)) from.value = opts.from;
+  const to = h('input', { type: 'text', value: opts.to || '', placeholder: 'name@company.com' });
+  const cc = h('input', { type: 'text', value: opts.cc || '', placeholder: 'Optional' });
+  const subj = h('input', { type: 'text', value: opts.subject || '' });
+  const body = h('textarea', { style: 'min-height:200px', placeholder: 'Write your email…' });
+  const fields = [
+    h('label', { class: 'f' }, h('span', {}, 'From'), from), h('label', { class: 'f' }, h('span', {}, 'To'), to),
+    h('label', { class: 'f' }, h('span', {}, 'Cc'), cc), h('label', { class: 'f' }, h('span', {}, 'Subject'), subj),
+    h('label', { class: 'f full' }, h('span', {}, 'Message'), body),
+    opts.quote ? h('details', { class: 'full dim' }, h('summary', {}, 'Original message is included below your reply'), mailFrame(opts.quote)) : null];
+  return modal(opts.title || 'New email', fields, [{ label: 'Cancel', value: false }, { label: 'Send', cls: 'pri', run: async () => {
+    if (!to.value.trim()) { toast('Add a recipient', 'err'); return false; }
+    if (!body.value.trim()) { toast('Write a message first', 'err'); return false; }
+    let html = textToHtml(body.value);
+    if (opts.quote) html += `<br><div>On ${esc(opts.quoteMeta || '')} wrote:</div><blockquote style="margin:0 0 0 8px;padding-left:10px;border-left:2px solid #ccc">${opts.quote}</blockquote>`;
+    await mailFn('send', { from: from.value, to: to.value, cc: cc.value, subject: subj.value, html, reply_to: opts.reply_to || null });
+    toast('Sent'); return true;
+  } }], { wide: true });
+}
+function replyTo(e, all) {
+  const own = new Set((MAIL.status?.send_as || []).map((a) => a.email));
+  const sender = e.folder === 'inbox' ? e.from_email : e.parties[0];
+  const others = all ? e.parties.filter((p) => p !== sender && !own.has(p)) : [];
+  const fromAddr = e.folder === 'sent' ? e.from_email : [...own].find((a) => (e.to_addr || '').toLowerCase().includes(a) || (e.cc_addr || '').toLowerCase().includes(a));
+  return composeMail({ title: 'Reply', to: sender, cc: others.join(', '), from: fromAddr, reply_to: e.id,
+    subject: /^re:/i.test(e.subject || '') ? e.subject : 'Re: ' + (e.subject || ''), quote: e.body_html || esc(e.summary), quoteMeta: `${fmtDT(e.sent_at)}, ${e.from_name || e.from_email}` });
+}
+async function mailLinks(emails) {
+  const list = [...new Set(emails.filter(Boolean))];
+  if (!list.length) return new Map();
+  const rows = await q(sb.rpc('crm_mail_lookup', { p_emails: list }));
+  const m = new Map(); for (const r of rows || []) { if (!m.has(r.email)) m.set(r.email, []); m.get(r.email).push(r); }
+  return m;
+}
+async function emailView(e, onChange) {
+  const res = e.body_html != null && e.is_read ? { html: e.body_html } : await mailFn('open', { id: e.id });
+  e.body_html = res.html; if (!e.is_read) { e.is_read = true; onChange?.(); loadMailStatus(); }
+  const links = await mailLinks(e.parties);
+  const chips = e.parties.map((p) => {
+    const hits = links.get(p) || [];
+    return hits.length ? hits.map((r) => h('a', { class: 'chip', href: recUrl(r.obj, r.id) }, (r.obj === 'contact' ? 'Contact: ' : 'Applicant: ') + (r.title || p)))
+      : h('span', { class: 'mail-new' }, h('span', { class: 'dim' }, p + ' is not in the CRM.'),
+        h('button', { class: 'btn sm', onclick: async () => { const nm = e.folder === 'inbox' && e.from_name ? e.from_name.split(/\s+/) : []; if (await editRecord('contact', null, { email: p, first_name: nm[0] || '', last_name: nm.slice(1).join(' ') })) route(); } }, '+ Contact'),
+        h('button', { class: 'btn sm', onclick: async () => { const nm = e.folder === 'inbox' && e.from_name ? e.from_name.split(/\s+/) : []; if (await editRecord('applicant', null, { email: p, first_name: nm[0] || '', last_name: nm.slice(1).join(' ') })) route(); } }, '+ Applicant'));
+  });
+  return h('div', { class: 'mailview' },
+    h('div', { class: 'mv-hd' }, h('h2', {}, e.subject || '(No subject)'),
+      h('div', { class: 'mv-meta' }, h('b', {}, e.from_name || e.from_email), e.from_name ? h('span', { class: 'dim' }, ` <${e.from_email}>`) : null, h('span', { class: 'dim', style: 'margin-left:auto' }, fmtDT(e.sent_at))),
+      h('div', { class: 'dim', style: 'font-size:12.5px' }, 'To: ' + (e.to_addr || ''), e.cc_addr ? ' · Cc: ' + e.cc_addr : ''),
+      h('div', { class: 'mv-links' }, chips),
+      h('div', { class: 'row', style: 'gap:6px;margin-top:8px' },
+        h('button', { class: 'btn pri sm', onclick: async () => { if (await replyTo(e, false)) onChange?.(true); } }, 'Reply'),
+        e.parties.length > 1 ? h('button', { class: 'btn sm', onclick: async () => { if (await replyTo(e, true)) onChange?.(true); } }, 'Reply all') : null,
+        e.has_attachments ? h('span', { class: 'dim', style: 'font-size:12.5px' }, 'Has attachments: open them in Zoho Mail') : null)),
+    mailFrame(e.body_html));
+}
+function mailRow(e, onClick, active) {
+  return h('button', { class: 'mailrow' + (e.is_read ? '' : ' unread') + (active ? ' on' : ''), onclick: onClick },
+    h('div', { class: 'mr1' }, h('span', { class: 'who' }, mailWho(e)), h('span', { class: 'when' }, ago(e.sent_at))),
+    h('div', { class: 'mr2' }, e.subject || '(No subject)'), h('div', { class: 'mr3' }, e.summary || ''));
+}
+async function viewInbox(folder, sel) {
+  const st = await loadMailStatus();
+  if (!st?.connected) return h('div', {}, h('div', { class: 'top' }, h('h1', {}, 'Inbox')),
+    h('div', { class: 'card' }, h('div', { class: 'empty' }, 'Your Zoho mailbox is not connected yet. ', isAdmin() ? h('a', { href: '#/settings/email' }, 'Connect it in Settings → Email') : 'Ask an admin to connect it.')));
+  folder = folder === 'sent' ? 'sent' : 'inbox';
+  const term = prefs.get('mail.q', '');
+  let qy = sb.from('crm_emails').select('id,folder,from_email,from_name,to_addr,cc_addr,parties,subject,summary,sent_at,is_read,has_attachments,thread_id').eq('folder', folder).order('sent_at', { ascending: false }).limit(100);
+  if (term) { const t = term.replace(/[%,()]/g, ' '); qy = qy.or(`subject.ilike.%${t}%,from_email.ilike.%${t}%,from_name.ilike.%${t}%,to_addr.ilike.%${t}%,summary.ilike.%${t}%`); }
+  const rows = await q(qy);
+  const pane = h('div', { class: 'mailpane' }, h('div', { class: 'empty' }, rows.length ? 'Pick an email to read it.' : ''));
+  const list = h('div', { class: 'maillist' });
+  let cur = sel;
+  const drawList = () => list.replaceChildren(...(rows.length ? rows.map((e) => mailRow(e, () => openRow(e), e.id === cur)) : [h('div', { class: 'empty' }, term ? 'No emails match.' : 'No emails yet. New mail arrives every 5 minutes.')]));
+  async function openRow(e) {
+    cur = e.id; history.replaceState(null, '', `#/inbox/${folder}/${e.id}`); drawList();
+    pane.replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
+    try { pane.replaceChildren(await emailView(e, (sent) => { drawList(); if (sent) route(); })); } catch (err) { pane.replaceChildren(h('div', { class: 'empty' }, 'Could not open this email. ' + (err.message || ''))); }
+  }
+  drawList();
+  const search = h('input', { type: 'search', placeholder: 'Search subject or address', value: term, style: 'max-width:260px', onkeydown: (ev) => { if (ev.key === 'Enter') { prefs.set('mail.q', ev.target.value.trim()); route(); } } });
+  const hd = h('div', { class: 'top' }, h('h1', {}, 'Inbox'),
+    h('div', { class: 'seg' }, h('button', { class: folder === 'inbox' ? 'on' : '', onclick: () => (location.hash = '#/inbox/inbox') }, 'Inbox'), h('button', { class: folder === 'sent' ? 'on' : '', onclick: () => (location.hash = '#/inbox/sent') }, 'Sent')),
+    search,
+    h('button', { class: 'btn', onclick: async (ev) => { ev.currentTarget.disabled = true; try { await mailFn('sync'); toast('Up to date'); route(); } finally { ev.currentTarget && (ev.currentTarget.disabled = false); } } }, 'Check mail'),
+    h('button', { class: 'btn pri', onclick: async () => { if (await composeMail()) route(); } }, 'New email'));
+  const meta = h('p', { class: 'dim', style: 'margin:-6px 0 12px;font-size:12.5px' }, `${st.email} · checked ${st.last_sync ? ago(st.last_sync) : 'not yet'}`, st.last_error ? h('span', { style: 'color:#b3261e' }, ' · ' + st.last_error) : '');
+  const first = sel && rows.find((r) => r.id === sel);
+  if (first) setTimeout(() => openRow(first));
+  return h('div', {}, hd, meta, h('div', { class: 'mailwrap' }, list, pane));
+}
+async function recordEmails(obj, r) {
+  let addrs = [];
+  if (obj === 'contact' || obj === 'applicant') addrs = [r.email];
+  else if (obj === 'lead') addrs = [r.contact?.email || (r.contact_id ? (await q(sb.from('crm_contacts').select('email').eq('id', r.contact_id).maybeSingle()))?.email : null)];
+  else if (obj === 'company') addrs = (await q(sb.from('crm_contacts').select('email').eq('company_id', r.id))).map((c) => c.email);
+  else if (obj === 'placement' && r.applicant_id) addrs = [(await q(sb.from('crm_applicants').select('email').eq('id', r.applicant_id).maybeSingle()))?.email];
+  return [...new Set(addrs.filter(Boolean).map((a) => a.trim().toLowerCase()))];
+}
+async function emailsCard(obj, r) {
+  const addrs = await recordEmails(obj, r);
+  if (!addrs.length) return null;
+  const st = MAIL.status || (await loadMailStatus());
+  const wrap = h('div', { class: 'card' });
+  const rows = st?.connected ? await q(sb.from('crm_emails').select('*').overlaps('parties', addrs).order('sent_at', { ascending: false }).limit(50)) : [];
+  const list = h('div', { class: 'recmail' }, rows.length ? rows.map((e) => h('button', { class: 'mailrow compact' + (e.is_read ? '' : ' unread'), onclick: async () => {
+    const v = await emailView(e, () => {}); modal(e.subject || 'Email', h('div', { class: 'full' }, v), [{ label: 'Close' }], { wide: true });
+  } }, h('div', { class: 'mr1' }, h('span', { class: 'who' }, (e.folder === 'inbox' ? '↙ ' : '↗ ') + (e.subject || '(No subject)')), h('span', { class: 'when' }, fmtDT(e.sent_at))), h('div', { class: 'mr3' }, e.summary || ''))) : h('span', { class: 'dim' }, st?.connected ? 'No emails with ' + addrs.join(', ') + ' yet.' : 'Connect Zoho in Settings → Email to see emails here.'));
+  wrap.append(h('div', { class: 'hd' }, h('h3', {}, 'Emails'), st?.connected ? h('button', { class: 'btn sm', onclick: async () => { if (await composeMail({ to: addrs.join(', ') })) route(); } }, 'Email') : null), h('div', { class: 'bd' }, list));
+  return wrap;
+}
+async function settingsEmail() {
+  const st = await loadMailStatus();
+  const p = new URLSearchParams(location.search).get('mail');
+  if (p) { history.replaceState(null, '', location.pathname + location.hash); toast({ connected: 'Zoho connected', cancelled: 'Connection cancelled', expired: 'That link expired. Try again.', failed: 'Zoho did not finish connecting. Try again.' }[p] || p, p === 'connected' ? '' : 'err'); }
+  const connect = h('button', { class: 'btn pri', onclick: async (ev) => { ev.currentTarget.disabled = true; try { const r = await mailFn('start'); location.href = r.url; } finally { ev.currentTarget && (ev.currentTarget.disabled = false); } } }, st?.connected ? 'Reconnect Zoho' : 'Connect Zoho Mail');
+  return h('div', { class: 'stack' },
+    h('div', { class: 'card' }, h('div', { class: 'hd' }, h('h3', {}, 'Zoho Mail')), h('div', { class: 'bd' },
+      st?.connected ? h('div', {},
+        h('p', { style: 'margin-top:0' }, 'Connected to ', h('b', {}, st.email), '. You can send from: ', (st.send_as || []).map((a) => a.email).join(', ') + '.'),
+        h('p', { class: 'dim' }, 'New mail is checked every 5 minutes. Last check: ' + (st.last_sync ? fmtDT(st.last_sync) : 'not yet') + '.', st.last_error ? h('span', { style: 'color:#b3261e' }, ' Problem: ' + st.last_error) : ''),
+        h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn', onclick: async () => { await mailFn('sync'); toast('Up to date'); route(); } }, 'Check now'), connect,
+          h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox('Disconnect Zoho?', 'The CRM stops getting new mail and can\'t send. Emails already in the CRM stay.', 'Disconnect'))) return; await mailFn('disconnect'); route(); } }, 'Disconnect')))
+      : h('div', {}, h('p', { style: 'margin-top:0' }, 'Connect your Zoho mailbox to read and reply to email here. Every email is linked to the matching contact or applicant automatically.'), connect))),
+    h('div', { class: 'card' }, h('div', { class: 'bd dim', style: 'font-size:13px' }, 'Everyone on the team can read the shared inbox. Attachments stay in Zoho for now.')));
+}
+
 function viewLogin(msg) {
   const email = h('input', { type: 'email', placeholder: 'you@buhat.co', autocomplete: 'email', required: true });
   const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' });
