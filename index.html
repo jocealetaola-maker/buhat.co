@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>buhat talent agency</title>
-<meta name="description" content="buhat places skilled Filipino virtual assistants, sales and customer-service agents and other remote talent with businesses around the world.">
+<meta name="description" content="buhat places skilled Filipino virtual assistants, sales and customer-service agents and other remote talent with businesses around the world, and builds CRMs, automations, AI agents and custom apps.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231a8079'/%3E%3Cg transform='translate(8 10) scale(.75)'%3E%3Cpath d='M9 30a23 23 0 0 0 46 0' fill='none' stroke='%23ffb48f' stroke-width='9' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='22' r='10' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -122,6 +122,26 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:16px 40px;justify-content:space-bet
 footer .logo{color:#fff}
 @media(max-width:900px){.hero .wrap,.why .wrap,.apply .wrap,.contact .wrap{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:32px}.step:nth-child(2)::after{display:none}.fig{max-width:440px}}
 @media(max-width:600px){.links{width:100%;margin-left:0;gap:2px 16px}.steps{grid-template-columns:minmax(0,1fr)}.step::after{display:none}form{grid-template-columns:minmax(0,1fr)}.legend{grid-template-columns:minmax(0,1fr)}.legend button{display:flex;justify-content:space-between;gap:8px}.hero h1{font-size:clamp(34px,9vw,44px)}}
+/* ai and automation */
+.ai{background:light-dark(#e9f6f3,#10292a)}
+.ai .top{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:end;justify-content:space-between}
+.tag{display:inline-block;background:var(--p);color:#fff;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;letter-spacing:.02em;margin-bottom:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:36px}
+.ai .card{background:var(--bg);padding:24px}
+.price{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
+.price b{display:block;font:var(--wd) 24px/1.2 var(--fd);color:var(--ink);letter-spacing:var(--tr)}
+.care{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:center;font-size:15px;color:var(--soft)}
+.care b{color:var(--ink)}
+.cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:40px}
+.case{background:var(--dark);color:#fff;border-radius:20px;padding:28px;display:flex;flex-direction:column;gap:12px}
+.case .who{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--sun);font-weight:600}
+.case p{color:var(--onsoft)}
+.case ul{margin:0;padding-left:18px;color:var(--onsoft)}.case li{margin:4px 0}
+.nums{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:auto;padding-top:8px}
+.nums div{font-size:14px;color:var(--onsoft)}.nums b{display:block;color:#fff;font:var(--wd) 26px/1.1 var(--fd)}
+@media(max-width:1100px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.cases{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.grid4{grid-template-columns:minmax(0,1fr)}}
 /* motion */
 .fig svg [data-i]{cursor:pointer}
 .arc{transition:opacity .35s}
@@ -161,7 +181,7 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
   <div class="wrap">
     <a class="logo" href="#top"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M9 38a23 23 0 0 0 46 0" fill="none" stroke="var(--sun)" stroke-width="9" stroke-linecap="round"/><circle cx="32" cy="30" r="10" fill="#fff"/></svg>buhat</a>
     <div class="links">
-      <a href="#services">Services</a><a href="#how">How it works</a><a href="#why">Why Filipino talent</a><a href="#apply">Join as talent</a><a href="#contact">Contact</a>
+      <a href="#services">Talent</a><a href="#ai">AI and automation</a><a href="#how">How it works</a><a href="#why">Why Filipino talent</a><a href="#apply">Join as talent</a><a href="#contact">Contact</a>
     </div>
   </div>
 </nav>
@@ -175,6 +195,7 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
       <div class="cta">
         <a class="btn b-sun" href="#contact">Hire talent</a>
         <a class="btn b-line" href="#apply">Apply as talent</a>
+        <a class="btn b-line" href="#ai">AI and automation</a>
       </div>
       <div class="facts">
         <div><b>VAs, sales, CS</b>and other remote roles</div>
@@ -216,6 +237,66 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
       </article>
     </div>
     <div class="other"><div><h3>Need a different role?</h3><p>If the work can be done remotely, tell us about it and we'll find the right person.</p></div><a class="btn b-blue" href="#contact">Tell us the role</a></div>
+  </div>
+</section>
+
+<section class="band ai" id="ai">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <span class="tag">New: AI and automation</span>
+        <h2>Systems that do the busywork for you</h2>
+        <p class="lede">Beyond hiring, we build the tools your team runs on: CRMs that follow up on their own, automations that end copy and paste, AI agents that sort and draft work for a person to approve, and custom apps when off-the-shelf software doesn't fit. We run these systems in live businesses every day.</p>
+      </div>
+      <a class="btn b-blue" href="#contact" data-ai>Book a call</a>
+    </div>
+    <div class="grid4">
+      <article class="card">
+        <svg viewBox="0 0 56 56" aria-hidden="true"><rect x="6" y="8" width="44" height="40" rx="6" fill="var(--tint)"/><rect x="11" y="14" width="10" height="28" rx="3" fill="var(--p)"/><rect x="23" y="14" width="10" height="20" rx="3" fill="var(--mid)"/><rect x="35" y="14" width="10" height="12" rx="3" fill="var(--sun)"/></svg>
+        <h3>CRM setup and automation</h3>
+        <p>A CRM your team actually uses, set up around how you sell and serve.</p>
+        <ul><li>Pipelines, fields and dashboards</li><li>Follow-up sequences and reminders</li><li>Website forms straight into the CRM</li><li>Duplicate clean-up and data fixes</li></ul>
+        <p class="price"><b>From $900</b>per setup</p>
+      </article>
+      <article class="card">
+        <svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="12" cy="14" r="7" fill="var(--p)"/><circle cx="44" cy="28" r="7" fill="var(--sun)"/><circle cx="12" cy="42" r="7" fill="var(--mid)"/><path d="M19 14c14 0 10 14 18 14M19 42c14 0 10-14 18-14" stroke="var(--dark)" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+        <h3>Workflow automation</h3>
+        <p>Connect the apps you already pay for so work moves without anyone pushing it.</p>
+        <ul><li>Zapier, Make and Google Apps Script</li><li>WhatsApp and email first replies</li><li>Bookings, e-signatures and invoices</li><li>Alerts and daily summaries in Slack</li></ul>
+        <p class="price"><b>From $400</b>per workflow</p>
+      </article>
+      <article class="card">
+        <svg viewBox="0 0 56 56" aria-hidden="true"><rect x="8" y="12" width="40" height="32" rx="10" fill="var(--p)"/><circle cx="21" cy="28" r="4.5" fill="var(--sun)"/><circle cx="35" cy="28" r="4.5" fill="var(--sun)"/><path d="M28 4v8" stroke="var(--dark)" stroke-width="3.5" stroke-linecap="round"/><circle cx="28" cy="4" r="3.5" fill="var(--red)"/><path d="M20 50h16" stroke="var(--dark)" stroke-width="4" stroke-linecap="round"/></svg>
+        <h3>AI agents and assistants</h3>
+        <p>AI that reads, sorts and drafts, with a person approving anything that goes out.</p>
+        <ul><li>Inbox and enquiry triage</li><li>Drafted replies and outreach</li><li>Call transcripts and summaries</li><li>Daily task ranking for your team</li></ul>
+        <p class="price"><b>From $1,500</b>per agent</p>
+      </article>
+      <article class="card">
+        <svg viewBox="0 0 56 56" aria-hidden="true"><rect x="4" y="8" width="38" height="28" rx="4" fill="var(--tint)" stroke="var(--p)" stroke-width="3"/><path d="M10 16h14M10 22h22M10 28h10" stroke="var(--p)" stroke-width="3" stroke-linecap="round"/><rect x="34" y="22" width="18" height="28" rx="4" fill="var(--p)"/><rect x="38" y="27" width="10" height="14" rx="2" fill="var(--sun)"/><path d="M14 44h18" stroke="var(--dark)" stroke-width="4" stroke-linecap="round"/></svg>
+        <h3>Custom apps and portals</h3>
+        <p>Your own software when spreadsheets and plug-ins stop being enough.</p>
+        <ul><li>Client and staff portals</li><li>Internal tools and dashboards</li><li>Logins, your domain, tested builds</li><li>Booking, POS and invoicing apps</li></ul>
+        <p class="price"><b>From $3,000</b>per app</p>
+      </article>
+    </div>
+    <div class="care"><span><b>Keep it running:</b> support, fixes and small changes from $200 a month.</span><span>Starting prices in US dollars. After a free call we send a fixed quote.</span></div>
+    <div class="cases">
+      <article class="case">
+        <span class="who">A Toronto music-lesson company</span>
+        <h3>Its own operations platform, with an AI agent team</h3>
+        <p>We replaced two paid tools with one platform the team runs on, built in about a month.</p>
+        <ul><li>Recruiting and enrolment pipelines, with teacher matching by instrument and distance</li><li>Email, WhatsApp, SMS and calling from one place</li><li>AI agents that hand work to each other, with a human approvals panel</li><li>AI call summaries and drafted replies, sent only after staff approve</li></ul>
+        <div class="nums"><div><b>135</b>automated tests on every change</div><div><b>1,500</b>missing records added</div></div>
+      </article>
+      <article class="case">
+        <span class="who">A multi-site London nursery group</span>
+        <h3>CRM and AI automation for sales and service</h3>
+        <p>We run the CRM, automation and reporting stack for a remote sales and customer-service team.</p>
+        <ul><li>Deal pipelines, help desk, SLA tracking and dashboards</li><li>WhatsApp first-touch messages for every new enquiry</li><li>Re-engagement sequences for lost deals and referral tracking</li><li>AI boards that rank each agent's tasks and draft replies, with hourly SLA checks</li></ul>
+        <div class="nums"><div><b>3</b>sites on one system</div><div><b>Daily</b>end-of-day summaries</div></div>
+      </article>
+    </div>
   </div>
 </section>
 
@@ -289,10 +370,10 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
 <section class="band contact" id="contact">
   <div class="wrap">
     <div>
-      <h2>Tell us who you need</h2>
-      <p class="lede">Share a few details and we'll reply within one business day to set up a call.</p>
+      <h2>Tell us what you need</h2>
+      <p class="lede">Share a few details about the role or the system you want built, and we'll reply within one business day to set up a call.</p>
       <div class="boxes">
-        <div class="box"><b>hello@buhat.co</b><span>Hiring talent and new clients</span></div>
+        <div class="box"><b>hello@buhat.co</b><span>Hiring talent, AI and automation projects</span></div>
         <div class="box"><b>info@buhat.co</b><span>General questions and partnerships</span></div>
         <div class="box"><b>hr@buhat.co</b><span>Job applications and talent questions</span></div>
       </div>
@@ -302,7 +383,7 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
       <label>Work email<input id="f-email" name="email" type="email" required autocomplete="email"></label>
       <label>Company<input id="f-co" name="company" autocomplete="organization"></label>
       <label>Country<select id="f-country" name="country"><option>United Kingdom</option><option>United States</option><option>Australia</option><option>Canada</option><option>Other</option></select></label>
-      <label class="full">Role you need<select id="f-role" name="role"><option>Virtual assistant</option><option>Sales agent</option><option>Customer service agent</option><option>Another role (tell us below)</option><option>Not sure yet</option></select></label>
+      <label class="full">What you need<select id="f-role" name="role"><option>Virtual assistant</option><option>Sales agent</option><option>Customer service agent</option><option>Another role (tell us below)</option><option>AI or automation project</option><option>Not sure yet</option></select></label>
       <label class="full">Tell us about the work<textarea id="f-msg" name="message" placeholder="Tasks, tools, hours, and how many people"></textarea></label>
       <label class="hp" aria-hidden="true">Leave this empty<input id="f-hp" name="website_hp" tabindex="-1" autocomplete="off"></label>
       <div class="full"><button class="btn b-blue" type="submit">Send enquiry</button></div>
@@ -314,7 +395,7 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
 <footer class="band" style="padding-block:32px">
   <div class="wrap">
     <a class="logo" href="#top"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M9 38a23 23 0 0 0 46 0" fill="none" stroke="var(--sun)" stroke-width="9" stroke-linecap="round"/><circle cx="32" cy="30" r="10" fill="#fff"/></svg>buhat</a>
-    <span>Filipino virtual assistants, sales and customer-service talent for businesses worldwide.</span>
+    <span>Filipino remote talent, plus AI and automation builds, for businesses worldwide.</span>
     <span>hello@buhat.co · <span id="yr"></span> buhat</span>
   </div>
 </footer>
@@ -366,7 +447,7 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
   const rot=document.getElementById('rot');let ri=0;
   if(!calm)setInterval(()=>{rot.classList.add('out');setTimeout(()=>{ri=(ri+1)%roles.length;rot.textContent=roles[ri];rot.classList.remove('out')},350)},2400);
   const nav=document.querySelector('nav');addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>10),{passive:true});
-  const groups=['#services h2,#services .lede','.card','.other','#how h2,#how .lede','.step','#why .wrap>div:first-child','.reason','#apply .wrap>div','#contact .wrap>div','#enq'];
+  const groups=['#services h2,#services .lede','#ai .top','.card','.case','.other','#how h2,#how .lede','.step','#why .wrap>div:first-child','.reason','#apply .wrap>div','#contact .wrap>div','#enq'];
   const els=[];for(const g of groups){document.querySelectorAll(g).forEach((el,i)=>{el.classList.add('rv');el.style.setProperty('--d',(i*.1)+'s');els.push(el)})}
   if('IntersectionObserver' in window&&!calm){document.documentElement.classList.add('js');const io=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target)}},{threshold:.12,rootMargin:'0px 0px -40px 0px'});els.forEach(el=>io.observe(el))}
   const setPal=v=>{document.documentElement.dataset.pal=v==='fresh'?'fresh':'';for(const b of document.querySelectorAll('.pal button[data-p]'))b.setAttribute('aria-pressed',b.dataset.p===(v==='fresh'?'fresh':'warm'));try{localStorage.setItem('buhat-pal',v)}catch(e){}};
@@ -380,6 +461,7 @@ nav.scrolled{box-shadow:0 8px 24px -12px rgb(0 0 0/.5)}
   setInterval(draw,60000);
   document.getElementById('yr').textContent='© '+new Date().getFullYear();
   const form=document.getElementById('enq'),out=document.getElementById('f-out');
+  for(const a of document.querySelectorAll('[data-ai]'))a.addEventListener('click',()=>{document.getElementById('f-role').value='AI or automation project'});
   const SB='https://vnztvasfojliizflrnix.supabase.co',SBK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZuenR2YXNmb2psaWl6Zmxybml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNDQ4NjAsImV4cCI6MjA5NjkyMDg2MH0.ec2qhBYO58i9Zcmuk9tmZ4faf8epc0UebP8GKnENuGM';
   const H={apikey:SBK,Authorization:'Bearer '+SBK};
   const rpc=async(fn,p)=>{const r=await fetch(SB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({p})});if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(m||'Error '+r.status)}return r.json()};
