@@ -1265,6 +1265,30 @@ async function viewAutomation(tab, id) {
 }
 
 /* ---- sequence editor ---- */
+/* ---- tree helpers for branches ---- */
+function findIn(list, node) { for (let i = 0; i < list.length; i++) { if (list[i] === node) return [list, i]; for (const arm of ['yes', 'no']) { if (Array.isArray(list[i][arm])) { const r = findIn(list[i][arm], node); if (r) return r; } } } return null; }
+function insertAt(list, i, item) { if (item.type === 'branch' || item.kind === 'branch') { item.yes = list.splice(i); item.no = item.no || []; } list.splice(i, 0, item); }
+function walk(list, fn, depth = 0) { for (const n of list) { fn(n, depth); if (Array.isArray(n.yes)) walk(n.yes, fn, depth + 1); if (Array.isArray(n.no)) walk(n.no, fn, depth + 1); } }
+const isBranch = (n) => n && (n.type === 'branch' || n.kind === 'branch');
+// renders a list of steps with + links, recursing into branches (which end the list and split into Yes / No)
+function flowList(list, o, ctx = {}) {
+  const out = [];
+  list.forEach((n, i) => {
+    out.push(o.link(list, i, n, ctx));
+    const nctx = o.advance ? o.advance(n, ctx) : ctx;
+    out.push(o.node(n, list, i, nctx));
+    if (isBranch(n)) {
+      n.yes = n.yes || []; n.no = n.no || [];
+      out.push(h('div', { class: 'fsplit' }, ['yes', 'no'].map((arm) => h('div', { class: 'farm ' + arm },
+        h('div', { class: 'farmhd' }, h('span', { class: 'chip ' + (arm === 'yes' ? '' : 'grey') }, arm === 'yes' ? 'Yes' : 'No')),
+        ...flowList(n[arm], o, nctx)))));
+    }
+    ctx = nctx;
+  });
+  if (!list.length || !isBranch(list[list.length - 1])) out.push(o.link(list, list.length, null, ctx), flowEnd(o.endLabel || 'End'));
+  return out;
+}
+
 /* ---- visual flow building blocks ---- */
 const FLOW_ICON = {
   trigger: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
@@ -1284,9 +1308,10 @@ const FLOW_ICON = {
   add_note: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
   delay: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   if: '<path d="M6 3v6a6 6 0 0 0 6 6h6"/><path d="M15 12l3 3-3 3"/><circle cx="6" cy="3" r="1"/>',
+  branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10M6 12c0 3 4 4 12 5"/>',
 };
 const FLOW_TONE = { trigger: 'tone-sun', start: 'tone-sun', send_email: 'tone-teal', email: 'tone-teal', notify: 'tone-teal', create_task: 'tone-peach', task: 'tone-peach', linkedin: 'tone-blue',
-  enroll: 'tone-violet', unenroll: 'tone-violet', set_stage: 'tone-green', set_property: 'tone-green', set_owner: 'tone-green', add_note: 'tone-grey', delay: 'tone-grey', if: 'tone-amber', end: 'tone-grey' };
+  enroll: 'tone-violet', unenroll: 'tone-violet', set_stage: 'tone-green', set_property: 'tone-green', set_owner: 'tone-green', add_note: 'tone-grey', delay: 'tone-grey', if: 'tone-amber', branch: 'tone-amber', end: 'tone-grey' };
 const flowIco = (k) => svg(FLOW_ICON[k] || FLOW_ICON.add_note);
 function flowNode({ kind, kicker, title, sub, on, onclick, onDelete, warn }) {
   return h('div', { class: 'fnode ' + (FLOW_TONE[kind] || '') + (on ? ' on' : '') + (warn ? ' warn' : ''), tabindex: onclick ? '0' : null, role: onclick ? 'button' : null,
@@ -1320,18 +1345,24 @@ function panelTabs(tabs, cur, set) {
 const toggle = (checked, label, onchange) => { const i = h('input', { type: 'checkbox', checked, onchange }); return { el: h('label', { class: 'switch' }, i, h('span', { class: 'sw' }), h('span', {}, label)), input: i }; };
 
 /* ---- sequence editor (visual) ---- */
+function seqTree(rows) {
+  const nodes = rows.map((r) => ({ ...r, conditions: r.conditions || [], ...(r.kind === 'branch' ? { yes: [], no: [] } : {}) }));
+  const byId = new Map(nodes.map((n) => [n.id, n])); const root = [];
+  for (const n of nodes.sort((a, b) => a.position - b.position)) { const p = n.parent_id && byId.get(n.parent_id); if (p && p.yes && (n.arm === 'yes' || n.arm === 'no')) p[n.arm].push(n); else root.push(n); }
+  return root;
+}
 async function seqEditor(id) {
   const isNew = id === 'new';
   const st = MAIL.status || (await loadMailStatus());
   const seq = isNew ? { name: '', object: 'lead', from_email: st?.send_as?.[0]?.email || null, active: true, settings: {} } : await q(sb.from('crm_sequences').select('*').eq('id', id).single());
   const steps = isNew ? [{ kind: 'email', delay_days: 0, subject: 'Your {role} hires', body: 'Hi {first_name},\n\n', same_thread: true }, { kind: 'email', delay_days: 3, subject: '', body: 'Hi {first_name},\n\nJust following up on my last email.\n\n', same_thread: true }, { kind: 'task', delay_days: 2, subject: 'Call {full_name}', body: '' }]
-    : await q(sb.from('crm_sequence_steps').select('*').eq('sequence_id', id).order('position'));
+    : seqTree(await q(sb.from('crm_sequence_steps').select('*').eq('sequence_id', id).order('position')));
   const removed = [];
   const S0 = { stop_on_reply: true, stop_stage_ids: [], weekdays_only: true, start_hour: 9, end_hour: 17, timezone: 'Europe/London', use_recipient_tz: true, ...(seq.settings || {}) };
   const enrolled = isNew ? [] : await q(sb.from('crm_enrollments').select('*').eq('sequence_id', id).order('created_at', { ascending: false }).limit(200));
   const titles = new Map(); await Promise.all(enrolled.map(async (e) => titles.set(e.id, await fetchTitle(e.entity_type, e.entity_id).catch(() => ''))));
   const limit = Number(SETTINGS_CACHE.data?.seq_daily_limit) || 30;
-  let selected = 0, tab = 'step';
+  let selected = steps[0] || null, tab = 'step';
 
   // settings controls (persist across redraws)
   const name = h('input', { type: 'text', class: 'ttl-input', value: seq.name, placeholder: 'Name this sequence' });
@@ -1362,7 +1393,7 @@ async function seqEditor(id) {
       h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, `Each mailbox sends at most ${limit} automated emails a day. `, isAdmin() ? h('a', { href: '#', onclick: async (e) => { e.preventDefault(); const v = prompt('Daily limit per mailbox', String(limit)); if (!v || !(Number(v) > 0)) return; await q(sb.from('crm_settings').update({ data: { ...SETTINGS_CACHE.data, seq_daily_limit: Number(v) } }).eq('id', 1)); SETTINGS_CACHE.data = null; await loadSettingsCache(); route(); } }, 'Change') : null))));
   const peoplePanel = h('div', {}, enrolled.length ? h('div', { class: 'assoc' }, enrolled.map((e) => h('div', { class: 'enr' },
     h('a', { href: recUrl(e.entity_type, e.entity_id) }, titles.get(e.id) || OBJ[e.entity_type].one), chipFor(ENR_STATUS, e.status),
-    h('span', { class: 'dim', style: 'font-size:12px;width:100%' }, e.status === 'active' ? `Step ${e.step_index + 1} of ${steps.length} · next ${fmtDT(e.next_at)}` : e.stop_reason || (e.finished_at ? 'Finished ' + fmtDate(e.finished_at) : '')),
+    h('span', { class: 'dim', style: 'font-size:12px;width:100%' }, e.status === 'active' ? `${e.step_index} step${e.step_index === 1 ? '' : 's'} done · next ${fmtDT(e.next_at)}` : e.stop_reason || (e.finished_at ? 'Finished ' + fmtDate(e.finished_at) : '')),
     e.last_error ? h('span', { style: 'color:var(--red);font-size:12px' }, e.last_error) : null,
     ['active', 'paused'].includes(e.status) ? h('span', { style: 'display:flex;gap:4px' },
       h('button', { class: 'btn sm ghost', onclick: async () => { await q(sb.from('crm_enrollments').update({ status: e.status === 'active' ? 'paused' : 'active', next_at: new Date().toISOString() }).eq('id', e.id)); route(); } }, e.status === 'active' ? 'Pause' : 'Resume'),
@@ -1370,38 +1401,59 @@ async function seqEditor(id) {
     : h('p', { class: 'dim', style: 'margin:0' }, isNew ? 'Save the sequence first.' : 'Nobody yet. Enrol people from their record, or tick them in a list and choose "Enrol in sequence".'));
 
   const canvas = h('div', { class: 'flow' }), panel = h('div', { class: 'fpanel' });
-  const KIND_L = { email: 'Email', task: 'Task', linkedin: 'LinkedIn' };
+  const KIND_L = { email: 'Email', task: 'Task', linkedin: 'LinkedIn', branch: 'Branch' };
   const stepTitle = (s, i) => s.kind === 'email' ? (s.subject?.trim() || (i ? 'Reply in the same thread' : 'No subject yet')) : s.subject || (s.kind === 'linkedin' ? 'Connect on LinkedIn' : 'Follow up');
-  const addStep = (at, kind) => { const s = kind === 'email' ? { kind, delay_days: at ? 3 : 0, subject: '', body: 'Hi {first_name},\n\n', same_thread: true } : { kind, delay_days: 1, subject: kind === 'linkedin' ? 'Connect with {full_name}' : 'Call {full_name}', body: '' }; steps.splice(at, 0, s); selected = at; tab = 'step'; draw(); };
-  const addMenu = [['email', 'Email'], ['task', 'Task (call, follow-up)'], ['linkedin', 'LinkedIn reminder']];
+  const newStep = (kind, first) => kind === 'email' ? { kind, delay_days: first ? 0 : 3, subject: '', body: 'Hi {first_name},\n\n', same_thread: true }
+    : kind === 'branch' ? { kind, delay_days: 2, subject: 'Did they reply?', conditions: [{ field: '_replied', op: 'is', value: 'yes' }], yes: [], no: [] }
+    : { kind, delay_days: 1, subject: kind === 'linkedin' ? 'Connect with {full_name}' : 'Call {full_name}', body: '' };
+  const addStep = (list, at, kind) => { const st0 = newStep(kind, list === steps && at === 0); insertAt(list, at, st0); selected = st0; tab = 'step'; draw(); };
+  const addMenu = [['email', 'Email'], ['task', 'Task (call, follow-up)'], ['linkedin', 'LinkedIn reminder'], ['branch', 'If/then branch (Yes / No)']];
+  const condTextS = (c) => c.field === '_replied' ? (c.value === 'no' ? 'they have not replied' : 'they replied') : `${fieldOptions(obj.value).find((x) => x[0] === c.field)?.[1] || c.field} ${OPS.find((o) => o[0] === c.op)?.[1] || c.op} ${['empty', 'not_empty'].includes(c.op) ? '' : stageById(c.value)?.name || c.value || ''}`;
+  function delStep(x) {
+    const f = findIn(steps, x); if (!f) return; const [list, i] = f;
+    const drop = (n) => { if (n.id) removed.push(n.id); };
+    if (isBranch(x)) { walk(x.no || [], drop); drop(x); list.splice(i, 1, ...(x.yes || [])); (x.yes || []).forEach((n) => (n._moved = true)); }
+    else { drop(x); list.splice(i, 1); }
+    selected = null; draw();
+  }
   function drawCanvas() {
-    let day = 0;
-    const nodes = [flowNode({ kind: 'start', kicker: 'Start', title: `Enrolled in this sequence`, sub: `${OBJ[obj.value].many} · stops when ${[onReply.checked && 'they reply', onMeeting.checked && 'a meeting is logged', stopStages.querySelector('input:checked') && 'a stop stage is reached'].filter(Boolean).join(', ') || 'all steps are done'}`, on: tab === 'settings', onclick: () => { tab = 'settings'; draw(); } })];
-    steps.forEach((s, i) => {
-      day += Number(s.delay_days || 0);
-      const wait = Number(s.delay_days || 0);
-      nodes.push(flowLink({ label: wait ? `Wait ${wait} day${wait === 1 ? '' : 's'}` : 'Right away', onLabel: () => { selected = i; tab = 'step'; draw(); }, menu: addMenu, onAdd: (k) => addStep(i, k) }));
-      nodes.push(flowNode({ kind: s.kind, kicker: `Step ${i + 1} · ${KIND_L[s.kind]} · day ${day}`, title: render0(stepTitle(s, i)), sub: s.kind === 'email' ? (s.body || '').replace(/\s+/g, ' ').slice(0, 90) : s.body ? s.body.slice(0, 90) : 'Creates a task for the record owner',
-        on: tab === 'step' && selected === i, warn: s.kind === 'email' && !i && !s.subject?.trim(), onclick: () => { selected = i; tab = 'step'; draw(); },
-        onDelete: () => { if (s.id) removed.push(s.id); steps.splice(i, 1); selected = Math.max(0, Math.min(selected, steps.length - 1)); draw(); } }));
-    });
-    nodes.push(flowLink({ menu: addMenu, onAdd: (k) => addStep(steps.length, k) }), flowEnd('Sequence ends'));
-    canvas.replaceChildren(...nodes);
+    let n = 0; const num = new Map(); walk(steps, (x) => num.set(x, ++n));
+    const start = flowNode({ kind: 'start', kicker: 'Start', title: `Enrolled in this sequence`, sub: `${OBJ[obj.value].many} · stops when ${[onReply.checked && 'they reply', onMeeting.checked && 'a meeting is logged', stopStages.querySelector('input:checked') && 'a stop stage is reached'].filter(Boolean).join(', ') || 'all steps are done'}`, on: tab === 'settings', onclick: () => { tab = 'settings'; draw(); } });
+    const body = flowList(steps, {
+      endLabel: 'Sequence ends',
+      advance: (x, ctx) => ({ day: (ctx.day || 0) + Number(x.delay_days || 0), first: false }),
+      link: (list, i, x) => { const wait = x ? Number(x.delay_days || 0) : 0;
+        return flowLink({ label: x ? (wait ? `Wait ${wait} day${wait === 1 ? '' : 's'}` : 'Right away') : null, onLabel: () => { selected = x; tab = 'step'; draw(); }, menu: addMenu, onAdd: (k) => addStep(list, i, k) }); },
+      node: (x, list, i, ctx) => isBranch(x)
+        ? flowNode({ kind: 'branch', kicker: `${num.get(x)}. If/then branch · day ${ctx.day}`, title: x.subject || 'Branch', sub: (x.conditions || []).length ? 'Yes if ' + x.conditions.map(condTextS).join(' and ') : 'Add conditions',
+          on: tab === 'step' && selected === x, onclick: () => { selected = x; tab = 'step'; draw(); }, onDelete: () => delStep(x) })
+        : flowNode({ kind: x.kind, kicker: `${num.get(x)}. ${KIND_L[x.kind]} · day ${ctx.day}`, title: stepTitle(x, list === steps && i === 0 ? 0 : 1), sub: x.kind === 'email' ? (x.body || '').replace(/\s+/g, ' ').slice(0, 90) : x.body ? x.body.slice(0, 90) : 'Creates a task for the record owner',
+          on: tab === 'step' && selected === x, warn: x.kind === 'email' && list === steps && i === 0 && !x.subject?.trim(), onclick: () => { selected = x; tab = 'step'; draw(); }, onDelete: () => delStep(x) }),
+    }, { day: 0 });
+    canvas.replaceChildren(start, ...body);
   }
   const render0 = (t) => t;
   function drawPanel() {
-    const s = steps[selected];
+    const s = selected && findIn(steps, selected) ? selected : null;
+    const first = s && steps[0] === s;
     let body;
     if (tab === 'settings') body = settingsPanel;
     else if (tab === 'people') body = peoplePanel;
-    else if (!s) body = h('p', { class: 'dim' }, 'Add a step with the + button.');
-    else {
+    else if (!s) body = h('p', { class: 'dim' }, 'Click a step to edit it, or add one with a + button.');
+    else if (isBranch(s)) {
+      s.conditions = s.conditions || [];
+      body = h('div', { class: 'stack', style: 'gap:12px' }, h('div', { class: 'plabel' }, 'If/then branch'),
+        h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', value: s.subject || '', placeholder: 'e.g. Did they reply?', oninput: (e) => { s.subject = e.target.value; drawCanvas(); } })),
+        h('div', { style: 'display:flex;gap:8px;align-items:center;font-size:13.5px' }, 'Wait', h('input', { type: 'number', min: '0', step: '1', value: s.delay_days ?? 0, style: 'width:80px', oninput: (e) => { s.delay_days = Number(e.target.value) || 0; drawCanvas(); } }), 'days, then check'),
+        h('div', {}, h('div', { class: 'plabel' }, 'Go down Yes if all of these are true'), condRows(obj.value, s.conditions, drawCanvas, { replied: true })),
+        h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, 'Otherwise it goes down No. To branch on replies, turn off "They reply to any email" in Settings, or the sequence stops before it gets here.'));
+    } else {
       const kind = h('div', { class: 'seg' }, ['email', 'task', 'linkedin'].map((k) => h('button', { class: s.kind === k ? 'on' : '', onclick: () => { s.kind = k; draw(); } }, KIND_L[k])));
       const delay = h('input', { type: 'number', min: '0', step: '1', value: s.delay_days ?? 0, style: 'width:80px', oninput: (e) => { s.delay_days = Number(e.target.value) || 0; drawCanvas(); } });
-      const subj = track(h('input', { type: 'text', value: s.subject || '', placeholder: s.kind === 'email' ? (selected ? 'Leave empty to reply in the same thread' : 'Subject') : 'e.g. Call {full_name}', oninput: (e) => { s.subject = e.target.value; drawCanvas(); } }));
+      const subj = track(h('input', { type: 'text', value: s.subject || '', placeholder: s.kind === 'email' ? (!first ? 'Leave empty to reply in the same thread' : 'Subject') : 'e.g. Call {full_name}', oninput: (e) => { s.subject = e.target.value; drawCanvas(); } }));
       const bodyEl = track(h('textarea', { style: 'min-height:' + (s.kind === 'email' ? 220 : 90) + 'px', placeholder: s.kind === 'email' ? 'Message' : 'Notes (optional)', oninput: (e) => { s.body = e.target.value; drawCanvas(); } })); bodyEl.value = s.body || '';
-      body = h('div', { class: 'stack', style: 'gap:12px' }, h('div', { class: 'plabel' }, `Step ${selected + 1}`), kind,
-        h('div', { style: 'display:flex;gap:8px;align-items:center;font-size:13.5px' }, 'Wait', delay, selected ? 'days after the previous step' : 'days after enrolling'),
+      body = h('div', { class: 'stack', style: 'gap:12px' }, h('div', { class: 'plabel' }, KIND_L[s.kind] + ' step'), kind,
+        h('div', { style: 'display:flex;gap:8px;align-items:center;font-size:13.5px' }, 'Wait', delay, first ? 'days after enrolling' : 'days after the previous step'),
         h('label', { class: 'f' }, h('span', {}, s.kind === 'email' ? 'Subject' : 'Task title'), subj),
         h('label', { class: 'f' }, h('span', {}, s.kind === 'email' ? 'Message' : 'Notes'), bodyEl), phBar(),
         s.kind !== 'email' ? h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, 'Creates a task due that day for the record owner.') : null);
@@ -1414,17 +1466,22 @@ async function seqEditor(id) {
   async function save() {
     if (!name.value.trim()) { name.focus(); return toast('Give the sequence a name', 'err'); }
     if (!steps.length) return toast('Add at least one step', 'err');
-    if (steps[0].kind === 'email' && !steps[0].subject?.trim()) { selected = 0; tab = 'step'; draw(); return toast('The first email needs a subject', 'err'); }
+    if (steps[0].kind === 'email' && !steps[0].subject?.trim()) { selected = steps[0]; tab = 'step'; draw(); return toast('The first email needs a subject', 'err'); }
     const settings = { stop_on_reply: onReply.checked, stop_on_meeting: onMeeting.checked, stop_stage_ids: [...stopStages.querySelectorAll('input:checked')].map((i) => i.value),
       weekdays_only: weekdays.checked, start_hour: Number(startH.value), end_hour: Number(endH.value), timezone: tz.value, use_recipient_tz: useRecTz.checked };
     if (settings.end_hour <= settings.start_hour) { tab = 'settings'; draw(); return toast('The sending window must end after it starts', 'err'); }
     const row = { name: name.value.trim(), object: obj.value, from_email: from.value || null, active: active.input.checked, settings };
     const saved = isNew ? await q(sb.from('crm_sequences').insert({ ...row, created_by: S.me.id }).select().single()) : await q(sb.from('crm_sequences').update(row).eq('id', id).select().single());
-    if (removed.length) await q(sb.from('crm_sequence_steps').delete().in('id', removed));
-    for (const [i, s] of steps.entries()) {
-      const r = { sequence_id: saved.id, position: i, kind: s.kind, delay_days: Number(s.delay_days) || 0, subject: s.subject || null, body: s.body || null, same_thread: s.same_thread !== false };
-      if (s.id) await q(sb.from('crm_sequence_steps').update(r).eq('id', s.id)); else s.id = (await q(sb.from('crm_sequence_steps').insert(r).select('id').single())).id;
+    async function saveList(list, parent, arm) {
+      for (const [i, s] of list.entries()) {
+        const r = { sequence_id: saved.id, position: i, kind: s.kind, delay_days: Number(s.delay_days) || 0, subject: s.subject || null, body: s.body || null, same_thread: s.same_thread !== false,
+          parent_id: parent || null, arm: arm || null, conditions: s.conditions || [] };
+        if (s.id) await q(sb.from('crm_sequence_steps').update(r).eq('id', s.id)); else s.id = (await q(sb.from('crm_sequence_steps').insert(r).select('id').single())).id;
+        if (isBranch(s)) { await saveList(s.yes || [], s.id, 'yes'); await saveList(s.no || [], s.id, 'no'); }
+      }
     }
+    await saveList(steps, null, null);
+    if (removed.length) await q(sb.from('crm_sequence_steps').delete().in('id', removed));
     removed.length = 0; toast('Saved');
     if (isNew) location.hash = '#/automation/sequence/' + saved.id; else route();
   }
@@ -1479,7 +1536,7 @@ const TRIGGERS = [
   ['task_done', 'A task on the record is completed', null], ['timesheet_approved', 'A client approves a timesheet', ['placement']], ['invoice_overdue', 'A client invoice becomes overdue', ['company']],
   ['manual', 'I run it by hand from the record', null]];
 const ACTIONS = [['send_email', 'Send an email'], ['create_task', 'Create a task'], ['enroll', 'Enrol in a sequence'], ['unenroll', 'Remove from sequences'], ['set_stage', 'Move to a stage'],
-  ['set_property', 'Set a property'], ['set_owner', 'Change the owner'], ['notify', 'Notify a teammate by email'], ['add_note', 'Add a note'], ['delay', 'Wait'], ['if', 'Continue only if…']];
+  ['set_property', 'Set a property'], ['set_owner', 'Change the owner'], ['notify', 'Notify a teammate by email'], ['add_note', 'Add a note'], ['delay', 'Wait'], ['branch', 'If/then branch (Yes / No)'], ['if', 'Continue only if…']];
 const OPS = [['is', 'is'], ['is_not', 'is not'], ['contains', 'contains'], ['not_contains', 'does not contain'], ['empty', 'is empty'], ['not_empty', 'is not empty'], ['gt', 'is more than'], ['lt', 'is less than']];
 function triggerLabel(w) {
   const t = w.trigger || {}; const base = TRIGGERS.find((x) => x[0] === t.type)?.[1] || t.type;
@@ -1488,10 +1545,13 @@ function triggerLabel(w) {
   if (t.type === 'form' && t.form) return t.form + ' form';
   return base;
 }
-function condRows(obj, conds, onChange = () => {}) {
+function condRows(obj, conds, onChange = () => {}, opts = {}) {
   const wrap = h('div', { class: 'stack', style: 'gap:6px' });
   let draw = () => wrap.replaceChildren(...conds.map((c, i) => {
-    const f = sel(fieldOptions(obj).map(([v, l]) => [v, l]), c.field || fieldOptions(obj)[0]?.[0], { onchange: (e) => { c.field = e.target.value; draw(); } }); c.field = f.value;
+    const fopts = [...fieldOptions(obj), ...(opts.replied ? [['_replied', 'Has emailed us']] : [])];
+    const f = sel(fopts, c.field || fopts[0]?.[0], { onchange: (e) => { c.field = e.target.value; if (c.field === '_replied') { c.op = 'is'; c.value = 'yes'; } draw(); } }); c.field = f.value;
+    if (c.field === '_replied') { const yn = sel([['yes', 'Yes'], ['no', 'No']], c.value || 'yes', { onchange: (e) => { c.value = e.target.value; onChange(); } }); c.op = 'is'; c.value = yn.value;
+      return h('div', { class: 'condrow' }, f, yn, h('button', { class: 'icon-btn', 'aria-label': 'Remove condition', onclick: () => { conds.splice(i, 1); draw(); } }, ico('x'))); }
     const op = sel(OPS, c.op || 'is', { style: 'width:auto', onchange: (e) => { c.op = e.target.value; draw(); } }); c.op = op.value;
     const stageVal = c.field === 'stage_id' ? sel([['', '—'], ...stageOptions(obj)], c.value || '', { onchange: (e) => { c.value = e.target.value; onChange(); } }) : null;
     const val = ['empty', 'not_empty'].includes(c.op) ? null : stageVal || h('input', { type: 'text', value: c.value ?? '', placeholder: 'value', oninput: (e) => { c.value = e.target.value; onChange(); } });
@@ -1530,28 +1590,36 @@ async function wfEditor(id) {
       case 'add_note': return [(a.body || 'Empty note').slice(0, 60), 'Add a note'];
       case 'delay': { const d = Number(a.days || 0), hh = Number(a.hours || 0); return [d || hh ? [d && `${d} day${d === 1 ? '' : 's'}`, hh && `${hh} hour${hh === 1 ? '' : 's'}`].filter(Boolean).join(' ') : 'Set a wait time', 'Wait']; }
       case 'if': return [(a.conditions || []).length ? (a.conditions || []).map(condText).join(' and ') : 'Add conditions', 'Continue only if'];
+      case 'branch': return [a.label || ((a.conditions || []).length ? 'If ' + (a.conditions || []).map(condText).join(' and ') : 'Add conditions'), 'If/then branch'];
     }
     return [actLabel(a.type), ''];
   }
   function condText(c) {
+    if (c.field === '_replied') return c.value === 'no' ? 'has not emailed us' : 'has emailed us';
     const f = fieldOptions(wf.object).find((x) => x[0] === c.field)?.[1] || c.field || 'a property';
     const v = c.field === 'stage_id' ? stageById(c.value)?.name || c.value : c.value;
     return `${f} ${OPS.find((o) => o[0] === c.op)?.[1] || c.op}${['empty', 'not_empty'].includes(c.op) ? '' : ' ' + (v ?? '')}`;
   }
-  const insertAction = (at, type) => { wf.actions.splice(at, 0, type === 'delay' ? { type, days: 1 } : type === 'if' ? { type, conditions: [{ field: fieldOptions(wf.object)[0]?.[0], op: 'is' }] } : { type }); selected = at; tab = 'edit'; draw(); };
+  const newAction = (type) => type === 'delay' ? { type, days: 1 } : type === 'if' ? { type, conditions: [{ field: fieldOptions(wf.object)[0]?.[0], op: 'is' }] } : type === 'branch' ? { type, label: '', conditions: [{ field: '_replied', op: 'is', value: 'yes' }], yes: [], no: [] } : { type };
+  const insertAction = (list, at, type) => { const a = newAction(type); insertAt(list, at, a); selected = a; tab = 'edit'; draw(); };
   function drawCanvas() {
-    const t = wf.trigger;
-    const nodes = [flowNode({ kind: 'trigger', kicker: 'Trigger · ' + (OBJ[wf.object]?.many || ''), title: triggerLabel(wf), sub: wf.conditions.length ? 'Only if ' + wf.conditions.map(condText).join(' and ') : (wf.re_enroll ? 'Can run again for the same record' : 'Runs once per record'),
-      on: selected === 'trigger' && tab === 'edit', onclick: () => { selected = 'trigger'; tab = 'edit'; draw(); } })];
-    wf.actions.forEach((a, i) => {
-      nodes.push(flowLink({ menu: ACTIONS, onAdd: (k) => insertAction(i, k) }));
-      const [title, kicker] = summary(a);
-      nodes.push(flowNode({ kind: a.type, kicker: `${i + 1}. ${a.type === 'delay' || a.type === 'if' ? kicker : actLabel(a.type)}`, title, sub: a.type === 'if' ? 'Otherwise the workflow ends here' : a.type !== 'delay' && kicker && a.type !== 'send_email' && a.type !== 'create_task' && a.type !== 'notify' ? '' : a.type === 'delay' ? '' : kicker,
-        on: selected === i && tab === 'edit', onclick: () => { selected = i; tab = 'edit'; draw(); }, onDelete: () => { wf.actions.splice(i, 1); selected = 'trigger'; draw(); } }));
-      if (a.type === 'if') nodes.push(h('div', { class: 'fbranch' }, h('span', { class: 'chip' }, 'Yes ↓'), h('span', { class: 'chip grey' }, 'No → ends')));
+    let n = 0; const num = new Map(); walk(wf.actions, (x) => num.set(x, ++n));
+    const trig = flowNode({ kind: 'trigger', kicker: 'Trigger · ' + (OBJ[wf.object]?.many || ''), title: triggerLabel(wf), sub: wf.conditions.length ? 'Only if ' + wf.conditions.map(condText).join(' and ') : (wf.re_enroll ? 'Can run again for the same record' : 'Runs once per record'),
+      on: selected === 'trigger' && tab === 'edit', onclick: () => { selected = 'trigger'; tab = 'edit'; draw(); } });
+    const body = flowList(wf.actions, {
+      link: (list, i) => flowLink({ menu: ACTIONS, onAdd: (k) => insertAction(list, i, k) }),
+      node: (a, list, i) => { const [title, kicker] = summary(a);
+        return flowNode({ kind: a.type, kicker: `${num.get(a)}. ${['delay', 'if', 'branch'].includes(a.type) ? kicker : actLabel(a.type)}`, title,
+          sub: a.type === 'if' ? 'Otherwise the workflow ends here' : a.type === 'branch' ? 'Yes and No each get their own steps' : ['send_email', 'create_task', 'notify'].includes(a.type) ? kicker : '',
+          on: selected === a && tab === 'edit', onclick: () => { selected = a; tab = 'edit'; draw(); }, onDelete: () => { delNode(a); } }); },
     });
-    nodes.push(flowLink({ menu: ACTIONS, onAdd: (k) => insertAction(wf.actions.length, k) }), flowEnd());
-    canvas.replaceChildren(...nodes);
+    canvas.replaceChildren(trig, ...body);
+  }
+  function delNode(a) {
+    const f = findIn(wf.actions, a); if (!f) return;
+    const [list, i] = f;
+    if (isBranch(a) && ((a.yes || []).length || (a.no || []).length)) { confirmBox('Delete this branch?', 'The steps under Yes stay; the steps under No are deleted.', 'Delete').then((ok) => { if (!ok) return; list.splice(i, 1, ...(a.yes || [])); selected = 'trigger'; draw(); }); return; }
+    list.splice(i, 1); selected = 'trigger'; draw();
   }
   // panel editors
   const lab = (l, el) => h('label', { class: 'f' }, h('span', {}, l), el);
@@ -1587,14 +1655,18 @@ async function wfEditor(id) {
       case 'set_owner': f = [lab('New owner', pick([['', 'No owner'], ...S.members.filter((m) => m.active).map((m) => [m.id, m.name || m.email])], 'member_id'))]; break;
       case 'add_note': f = [lab('Note', area('body', 'e.g. Sent welcome pack')), phBar()]; break;
       case 'delay': f = [h('div', { style: 'display:flex;gap:8px;align-items:center' }, inp('days', '0', 'number'), 'days', inp('hours', '0', 'number'), 'hours')]; break;
-      case 'if': a.conditions = a.conditions || []; f = [h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, 'Checked when the workflow reaches this step. If any is false, the workflow ends here.'), condRows(wf.object, a.conditions, drawCanvas)]; break;
+      case 'if': a.conditions = a.conditions || []; f = [h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, 'Checked when the workflow reaches this step. If any is false, the workflow ends here.'), condRows(wf.object, a.conditions, drawCanvas, { replied: true })]; break;
+      case 'branch': a.conditions = a.conditions || []; f = [lab('Name (optional)', inp('label', 'e.g. Did they reply?')),
+        h('div', {}, h('div', { class: 'plabel' }, 'Go down Yes if all of these are true'), condRows(wf.object, a.conditions, drawCanvas, { replied: true })),
+        h('p', { class: 'dim', style: 'margin:0;font-size:12.5px' }, 'Otherwise it goes down No. Add steps under each side with the + buttons.')]; break;
     }
-    const i = wf.actions.indexOf(a);
-    return h('div', { class: 'stack', style: 'gap:12px' }, h('div', { class: 'plabel', style: 'display:flex;align-items:center;gap:8px' }, h('span', { class: 'fic sm ' + (FLOW_TONE[a.type] || '') }, flowIco(a.type)), `Step ${i + 1}: ${actLabel(a.type)}`), ...f.filter(Boolean),
+    const [plist, i] = findIn(wf.actions, a) || [wf.actions, 0];
+    const canDown = i < plist.length - 1 && !isBranch(plist[i + 1]) && !isBranch(a);
+    return h('div', { class: 'stack', style: 'gap:12px' }, h('div', { class: 'plabel', style: 'display:flex;align-items:center;gap:8px' }, h('span', { class: 'fic sm ' + (FLOW_TONE[a.type] || '') }, flowIco(a.type)), actLabel(a.type)), ...f.filter(Boolean),
       h('div', { style: 'display:flex;gap:6px;margin-top:6px' },
-        h('button', { class: 'btn sm ghost', disabled: i === 0, onclick: () => { [wf.actions[i - 1], wf.actions[i]] = [wf.actions[i], wf.actions[i - 1]]; selected = i - 1; draw(); } }, '↑ Move up'),
-        h('button', { class: 'btn sm ghost', disabled: i === wf.actions.length - 1, onclick: () => { [wf.actions[i + 1], wf.actions[i]] = [wf.actions[i], wf.actions[i + 1]]; selected = i + 1; draw(); } }, '↓ Move down'),
-        h('button', { class: 'btn sm danger', style: 'margin-left:auto', onclick: () => { wf.actions.splice(i, 1); selected = 'trigger'; draw(); } }, 'Delete step')));
+        h('button', { class: 'btn sm ghost', disabled: i === 0 || isBranch(a), onclick: () => { [plist[i - 1], plist[i]] = [plist[i], plist[i - 1]]; draw(); } }, '↑ Move up'),
+        h('button', { class: 'btn sm ghost', disabled: !canDown, onclick: () => { [plist[i + 1], plist[i]] = [plist[i], plist[i + 1]]; draw(); } }, '↓ Move down'),
+        h('button', { class: 'btn sm danger', style: 'margin-left:auto', onclick: () => delNode(a) }, 'Delete step')));
   }
   function runsPanel() {
     return runs.length ? h('div', { class: 'assoc' }, runs.map((r) => h('details', { class: 'run' },
@@ -1603,7 +1675,7 @@ async function wfEditor(id) {
       : h('p', { class: 'dim', style: 'margin:0' }, isNew ? 'Save and turn it on to start.' : 'No runs yet. Workflows check for new activity every 5 minutes.');
   }
   function drawPanel() {
-    const body = tab === 'runs' ? runsPanel() : selected === 'trigger' ? triggerEditor() : wf.actions[selected] ? actionEditor(wf.actions[selected]) : triggerEditor();
+    const body = tab === 'runs' ? runsPanel() : selected !== 'trigger' && findIn(wf.actions, selected) ? actionEditor(selected) : triggerEditor();
     panel.replaceChildren(panelTabs([['edit', selected === 'trigger' ? 'Trigger' : 'Step'], !isNew && ['runs', `Runs (${runs.length})`]], tab, (k) => { tab = k; draw(); }), h('div', { class: 'pbody' }, body));
   }
   function draw() { drawCanvas(); drawPanel(); }
@@ -1612,11 +1684,14 @@ async function wfEditor(id) {
   async function save() {
     if (!name.value.trim()) { name.focus(); return toast('Give the workflow a name', 'err'); }
     if (!wf.actions.length) return toast('Add at least one step', 'err');
-    for (const [i, a] of wf.actions.entries()) {
-      const bad = (a.type === 'enroll' && !a.sequence_id && 'Choose a sequence') || (a.type === 'set_stage' && !a.stage_id && 'Choose a stage') || (a.type === 'send_email' && !(a.subject || '').trim() && 'Emails need a subject');
-      if (bad) { selected = i; tab = 'edit'; draw(); return toast(`Step ${i + 1}: ${bad}`, 'err'); }
+    let badMsg = null;
+    walk(wf.actions, (a) => {
+      if (badMsg) return;
+      const bad = (a.type === 'enroll' && !a.sequence_id && 'Choose a sequence') || (a.type === 'set_stage' && !a.stage_id && 'Choose a stage') || (a.type === 'send_email' && !(a.subject || '').trim() && 'Emails need a subject') || (a.type === 'branch' && !(a.conditions || []).length && 'Add at least one condition to the branch');
+      if (bad) { selected = a; badMsg = bad; }
       if (a.type === 'send_email' && !a.from) a.from = st?.send_as?.[0]?.email;
-    }
+    });
+    if (badMsg) { tab = 'edit'; draw(); return toast(badMsg, 'err'); }
     const row = { name: name.value.trim(), object: wf.object, trigger: wf.trigger, conditions: wf.conditions, actions: wf.actions, re_enroll: reEnroll.checked, active: active.input.checked };
     const saved = isNew ? await q(sb.from('crm_workflows').insert({ ...row, created_by: S.me.id }).select().single()) : await q(sb.from('crm_workflows').update(row).eq('id', id).select().single());
     toast(active.input.checked ? 'Saved. The workflow is on.' : 'Saved. Switch it on when you\'re ready.');

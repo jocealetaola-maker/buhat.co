@@ -322,3 +322,18 @@ details.run a{color:var(--ink);font-weight:550;text-decoration:none}
 .condrow .icon-btn svg{width:16px;height:16px}
 .fpanel .condrow{grid-template-columns:1fr 1fr;padding-bottom:8px;border-bottom:1px dashed var(--line)}
 .top .ttl-input{border-color:transparent;box-shadow:none}
+/* branches */
+.flow{min-width:max-content}
+.flowwrap{overflow-x:auto}
+.fsplit{display:flex;gap:28px;align-items:flex-start;position:relative;padding-top:14px;margin-top:0}
+.fsplit::before{content:'';position:absolute;top:0;left:50%;width:2px;height:14px;background:#cfc4ba;transform:translateX(-1px)}
+.farm{display:flex;flex-direction:column;align-items:center;position:relative;padding-top:12px;min-width:240px}
+.farm::before{content:'';position:absolute;top:0;height:2px;background:#cfc4ba}
+.farm.yes::before{left:50%;right:-14px}
+.farm.no::before{left:-14px;right:50%}
+.farmhd{position:absolute;top:-11px}
+.farmhd .chip{font-weight:700}
+.farm.yes .farmhd .chip{background:#dff2ef;color:#14635d}
+.farm.no .farmhd .chip{background:#ffe6d6;color:#7c2e1f}
+.farm .fnode{width:min(320px,100%)}
+.fsplit .fsplit .farm .fnode{width:260px}
