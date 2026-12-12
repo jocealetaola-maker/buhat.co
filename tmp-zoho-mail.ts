@@ -499,7 +499,7 @@ async function doAction(c: Conn, a: any, wf: any, run: any, rec: Record<string, 
         else if (seq.object === 'applicant' && type === 'placement' && rec.applicant_id) { et = 'applicant'; eid = rec.applicant_id; }
         else return `Skipped: "${seq.name}" is for ${seq.object}s`;
       }
-      const { data: first } = await db.from('crm_sequence_steps').select('delay_days').eq('sequence_id', seq.id).order('position').limit(1);
+      const { data: first } = await db.from('crm_sequence_steps').select('delay_days').eq('sequence_id', seq.id).is('parent_id', null).order('position').limit(1);
       const { error } = await db.from('crm_enrollments').insert({ sequence_id: seq.id, entity_type: et, entity_id: eid, email: ctx.email, next_at: new Date(Date.now() + Number(first?.[0]?.delay_days || 0) * 864e5).toISOString() });
       if (error) return error.code === '23505' ? `Already in "${seq.name}"` : 'Could not enrol: ' + error.message;
       await logActivity(et, eid, 'sequence', `Enrolled in sequence "${seq.name}" by workflow "${wf.name}"`, { sequence_id: seq.id });
@@ -544,6 +544,7 @@ async function processRuns(c: Conn) {
           continue;
         }
         if (a.type === 'if') {
+          if ((a.conditions || []).some((cd: any) => cd.field === '_replied')) rec._replied = (await hasReplied(ctxOf(run.entity_type, rec).email)) ? 'yes' : 'no';
           if (!(a.conditions || []).every((cd: any) => condOk(rec, cd))) { add('Stopped: conditions not met'); break; }
           cur[cur.length - 1]++; continue;
         }
