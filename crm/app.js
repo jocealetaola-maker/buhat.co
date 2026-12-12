@@ -1504,7 +1504,7 @@ async function enrolModal(items) { // items: [{type,id,email,title}]
     noEmail.length ? h('p', { class: 'full dim', style: 'margin:0' }, `${noEmail.length} without an email address will only get task steps.`) : null,
     h('p', { class: 'full dim', style: 'margin:0;font-size:12.5px' }, 'The first step goes out within 5 minutes (inside the sending hours).')],
   [{ label: 'Cancel', value: false }, { label: 'Enrol', cls: 'pri', run: async () => {
-    const first = await q(sb.from('crm_sequence_steps').select('delay_days').eq('sequence_id', s.value).order('position').limit(1));
+    const first = await q(sb.from('crm_sequence_steps').select('delay_days').eq('sequence_id', s.value).is('parent_id', null).order('position').limit(1));
     const next = new Date(Date.now() + Number(first[0]?.delay_days || 0) * 864e5).toISOString();
     let ok = 0, dup = 0;
     for (const it of items) {
